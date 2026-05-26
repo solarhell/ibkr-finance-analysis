@@ -9,9 +9,10 @@ import (
 )
 
 type Config struct {
-	Token   string            `mapstructure:"token"`
-	Queries map[string]string `mapstructure:"queries"`
-	DataDir string            `mapstructure:"data_dir"`
+	Token     string            `mapstructure:"token"`
+	AccountID string            `mapstructure:"account_id"`
+	Queries   map[string]string `mapstructure:"queries"`
+	DataDir   string            `mapstructure:"data_dir"`
 }
 
 func LoadConfig() (*Config, error) {

@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/solarhell/ibkr-finance-analysis/flex"
@@ -15,10 +14,10 @@ type SymbolCommission struct {
 }
 
 type CommissionReport struct {
-	BySymbol       []SymbolCommission
-	ByCategory     map[string]float64
-	TotalComm      float64
-	TotalTrades    int
+	BySymbol    []SymbolCommission
+	ByCategory  map[string]float64
+	TotalComm   float64
+	TotalTrades int
 }
 
 func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *CommissionReport {
@@ -62,47 +61,4 @@ func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *Commi
 	})
 
 	return report
-}
-
-func PrintCommissionReport(r *CommissionReport) {
-	fmt.Println("═══ 佣金统计 ═══")
-	fmt.Printf("总佣金:     %.2f\n", r.TotalComm)
-	fmt.Printf("总交易数:   %d\n", r.TotalTrades)
-	if r.TotalTrades > 0 {
-		fmt.Printf("平均佣金:   %.2f\n", r.TotalComm/float64(r.TotalTrades))
-	}
-	fmt.Println()
-
-	if len(r.ByCategory) > 0 {
-		fmt.Println("── 按资产类别 ──")
-		printTable(
-			[]string{"类别", "佣金"},
-			func() [][]string {
-				var rows [][]string
-				for cat, comm := range r.ByCategory {
-					rows = append(rows, []string{cat, fmt.Sprintf("%.2f", comm)})
-				}
-				return rows
-			}(),
-		)
-	}
-
-	if len(r.BySymbol) > 0 {
-		fmt.Println("── 按标的 ──")
-		printTable(
-			[]string{"标的", "类别", "佣金", "交易数"},
-			func() [][]string {
-				var rows [][]string
-				for _, s := range r.BySymbol {
-					rows = append(rows, []string{
-						s.Symbol,
-						s.Category,
-						fmt.Sprintf("%.2f", s.Commission),
-						fmt.Sprintf("%d", s.Trades),
-					})
-				}
-				return rows
-			}(),
-		)
-	}
 }

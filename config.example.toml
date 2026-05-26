@@ -9,13 +9,12 @@
 # 4. 复制生成的 Token 到下方
 token = "your_personal_access_token_here"
 
-# 你的 IBKR 账户 ID
+# 你的 IBKR 账户 ID，用于在 TUI 中显示当前账户
 # 格式类似: U1234567
-# 在 Account Summary 或账户管理页面可以找到
 account_id = "U1234567"
 
 # 数据存储目录
-# 用于存放拉取的 XML 数据和生成的报告
+# 用于存放拉取的 XML 数据和最新快照索引
 data_dir = "./data"
 
 # Flex Query 配置
@@ -26,7 +25,7 @@ data_dir = "./data"
 # 可以配置多个查询，根据需要命名
 
 # 示例: AllData365 查询（推荐配置）
-# 包含 Sections: Cash Report, Cash Transactions, Open Positions, Trades, Transfers
+# 包含 Sections: Cash Report, Cash Transactions, Statement of Funds, Open Positions, Trades, Transfers
 # 时间范围: Last 365 Calendar Days
 # ⚠️ 格式必须选择 XML (不支持 CSV/JSON)
 trades = "1417381"  # 替换为你的 Query ID

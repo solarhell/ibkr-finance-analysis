@@ -1,0 +1,152 @@
+package analysis
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/solarhell/ibkr-finance-analysis/flex"
+)
+
+type DividendTaxRefundEntry struct {
+	Date          string
+	Symbol        string
+	Source        string
+	Code          string
+	Description   string
+	Currency      string
+	Amount        float64
+	TransactionID string
+}
+
+type DividendTaxRefundReport struct {
+	Entries                 []DividendTaxRefundEntry
+	TotalRefund             float64
+	TotalWithholdingTax     float64
+	TotalTaxReceivables     float64
+	TotalTransactionTax     float64
+	TotalSalesTax           float64
+	StatementFundsScanned   int
+	CashTransactionsScanned int
+}
+
+func AnalyzeDividendTaxRefunds(statements []flex.FlexStatement, from, to string) *DividendTaxRefundReport {
+	report := &DividendTaxRefundReport{
+		Entries: []DividendTaxRefundEntry{},
+	}
+	seen := make(map[string]bool)
+
+	for _, stmt := range statements {
+		for _, cr := range stmt.CashReport {
+			if cr.Currency != "BASE_SUMMARY" {
+				continue
+			}
+			report.TotalWithholdingTax += cr.WithholdingTax
+			report.TotalTaxReceivables += cr.TaxReceivables
+			report.TotalTransactionTax += cr.TransactionTax
+			report.TotalSalesTax += cr.SalesTax
+		}
+
+		for _, line := range stmt.StatementOfFunds {
+			report.StatementFundsScanned++
+			date := normalizeDate(firstNonEmpty(line.SettleDate, line.Date, line.ReportDate))
+			if !inDateRange(date, from, to) {
+				continue
+			}
+			if !looksLikeDividendTaxRefund(line.ActivityCode, line.ActivityDescription, line.Description, line.Amount) {
+				continue
+			}
+			entry := DividendTaxRefundEntry{
+				Date:          date,
+				Symbol:        line.Symbol,
+				Source:        "StatementOfFunds",
+				Code:          line.ActivityCode,
+				Description:   firstNonEmpty(line.ActivityDescription, line.Description),
+				Currency:      line.Currency,
+				Amount:        line.Amount,
+				TransactionID: line.TransactionID,
+			}
+			addTaxRefundEntry(report, seen, entry)
+		}
+
+		hasDetailRows := false
+		for _, ct := range stmt.CashTransactions {
+			if ct.LevelOfDetail == "DETAIL" {
+				hasDetailRows = true
+				break
+			}
+		}
+		for _, ct := range stmt.CashTransactions {
+			report.CashTransactionsScanned++
+			if hasDetailRows && ct.LevelOfDetail == "SUMMARY" {
+				continue
+			}
+			date := normalizeDate(firstNonEmpty(ct.TradeDate, ct.ReportDate, ct.DateTime))
+			if !inDateRange(date, from, to) {
+				continue
+			}
+			if !looksLikeDividendTaxRefund(ct.Type, ct.Description, ct.Code, ct.Amount) {
+				continue
+			}
+			entry := DividendTaxRefundEntry{
+				Date:          date,
+				Symbol:        ct.Symbol,
+				Source:        "CashTransactions",
+				Code:          firstNonEmpty(ct.Type, ct.Code),
+				Description:   ct.Description,
+				Currency:      ct.Currency,
+				Amount:        ct.Amount,
+				TransactionID: ct.TransactionID,
+			}
+			addTaxRefundEntry(report, seen, entry)
+		}
+	}
+
+	sort.Slice(report.Entries, func(i, j int) bool {
+		if report.Entries[i].Date == report.Entries[j].Date {
+			return report.Entries[i].TransactionID < report.Entries[j].TransactionID
+		}
+		return report.Entries[i].Date < report.Entries[j].Date
+	})
+
+	return report
+}
+
+func addTaxRefundEntry(report *DividendTaxRefundReport, seen map[string]bool, entry DividendTaxRefundEntry) {
+	key := entry.TransactionID
+	if key == "" {
+		key = strings.Join([]string{entry.Date, entry.Symbol, entry.Source, entry.Code, entry.Description, fmt.Sprintf("%.8f", entry.Amount)}, "|")
+	}
+	if seen[key] {
+		return
+	}
+	seen[key] = true
+	report.Entries = append(report.Entries, entry)
+	report.TotalRefund += entry.Amount
+}
+
+func looksLikeDividendTaxRefund(code, description, extra string, amount float64) bool {
+	text := strings.ToLower(strings.Join([]string{code, description, extra}, " "))
+	if !strings.Contains(text, "tax") && !strings.Contains(text, "withhold") {
+		return false
+	}
+	if strings.Contains(text, "refund") ||
+		strings.Contains(text, "reclaim") ||
+		strings.Contains(text, "repaid") ||
+		strings.Contains(text, "repayment") ||
+		strings.Contains(text, "overwithheld") ||
+		strings.Contains(text, "reversal") ||
+		strings.Contains(text, "adjustment") {
+		return amount > 0
+	}
+	return amount > 0
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}

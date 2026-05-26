@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/solarhell/ibkr-finance-analysis/flex"
@@ -16,11 +15,11 @@ type SymbolDividend struct {
 }
 
 type DividendReport struct {
-	BySymbol       []SymbolDividend
-	TotalGross     float64
-	TotalWithhold  float64
-	TotalNet       float64
-	TotalCount     int
+	BySymbol      []SymbolDividend
+	TotalGross    float64
+	TotalWithhold float64
+	TotalNet      float64
+	TotalCount    int
 }
 
 func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *DividendReport {
@@ -30,7 +29,18 @@ func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *Dividen
 	var totalCount int
 
 	for _, stmt := range statements {
+		hasDetailRows := false
 		for _, ct := range stmt.CashTransactions {
+			if ct.LevelOfDetail == "DETAIL" {
+				hasDetailRows = true
+				break
+			}
+		}
+
+		for _, ct := range stmt.CashTransactions {
+			if hasDetailRows && ct.LevelOfDetail == "SUMMARY" {
+				continue
+			}
 			if !inDateRange(normalizeDate(ct.TradeDate), from, to) {
 				continue
 			}
@@ -75,33 +85,4 @@ func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *Dividen
 	})
 
 	return report
-}
-
-func PrintDividendReport(r *DividendReport) {
-	fmt.Println("═══ 股息统计 ═══")
-	fmt.Printf("总股息收入:   %.2f\n", r.TotalGross)
-	fmt.Printf("预扣税:       %.2f\n", r.TotalWithhold)
-	fmt.Printf("净股息收入:   %.2f\n", r.TotalNet)
-	fmt.Printf("派息次数:     %d\n", r.TotalCount)
-	fmt.Println()
-
-	if len(r.BySymbol) > 0 {
-		fmt.Println("── 按标的 ──")
-		printTable(
-			[]string{"标的", "总股息", "预扣税", "净收入", "次数"},
-			func() [][]string {
-				var rows [][]string
-				for _, s := range r.BySymbol {
-					rows = append(rows, []string{
-						s.Symbol,
-						fmt.Sprintf("%.2f", s.Gross),
-						fmt.Sprintf("%.2f", s.Withholding),
-						fmt.Sprintf("%.2f", s.Net),
-						fmt.Sprintf("%d", s.Transactions),
-					})
-				}
-				return rows
-			}(),
-		)
-	}
 }

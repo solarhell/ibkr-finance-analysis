@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -13,14 +14,29 @@ const (
 	userAgent = "ibkr-finance-cli/1.0"
 
 	// 错误码
-	errStillGenerating = 1019
-	errRateLimit       = 1018
+	errStillGenerating      = 1019
+	errRateLimit            = 1018
+	errStatementUnavailable = 1003
 )
 
 type Client struct {
 	token      string
 	httpClient *http.Client
 	lastReq    time.Time
+}
+
+type APIError struct {
+	Code    int
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("API 错误 [%d]: %s", e.Code, e.Message)
+}
+
+func IsStatementUnavailable(err error) bool {
+	apiErr, ok := err.(*APIError)
+	return ok && apiErr.Code == errStatementUnavailable
 }
 
 func NewClient(token string) *Client {
@@ -34,11 +50,26 @@ func NewClient(token string) *Client {
 
 // SendRequest 发起 Flex Query 请求，返回 ReferenceCode
 func (c *Client) SendRequest(queryID string) (string, error) {
+	return c.SendRequestRange(queryID, "", "")
+}
+
+// SendRequestRange 发起带日期覆盖的 Flex Query 请求，日期格式为 YYYYMMDD。
+func (c *Client) SendRequestRange(queryID, from, to string) (string, error) {
 	c.rateLimit()
 
-	url := fmt.Sprintf("%s/SendRequest?t=%s&q=%s&v=3", baseURL, c.token, queryID)
+	values := url.Values{}
+	values.Set("t", c.token)
+	values.Set("q", queryID)
+	values.Set("v", "3")
+	if from != "" {
+		values.Set("fd", from)
+	}
+	if to != "" {
+		values.Set("td", to)
+	}
+	requestURL := fmt.Sprintf("%s/SendRequest?%s", baseURL, values.Encode())
 
-	req, err := http.NewRequest("GET", url, nil)
+	req, err := http.NewRequest("GET", requestURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("创建请求失败: %w", err)
 	}
@@ -61,7 +92,7 @@ func (c *Client) SendRequest(queryID string) (string, error) {
 	}
 
 	if result.Status != "Success" {
-		return "", fmt.Errorf("API 错误 [%d]: %s", result.ErrorCode, result.ErrorMessage)
+		return "", &APIError{Code: result.ErrorCode, Message: result.ErrorMessage}
 	}
 
 	return result.ReferenceCode, nil
@@ -70,7 +101,7 @@ func (c *Client) SendRequest(queryID string) (string, error) {
 // GetStatement 轮询获取报表数据
 func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte, error) {
 	maxRetries := 20
-	for i := 0; i < maxRetries; i++ {
+	for range maxRetries {
 		c.rateLimit()
 
 		url := fmt.Sprintf("%s/GetStatement?t=%s&q=%s&v=3", baseURL, c.token, referenceCode)
@@ -96,17 +127,15 @@ func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte,
 		var errResp SendRequestResponse
 		if xml.Unmarshal(body, &errResp) == nil && errResp.XMLName.Local == "FlexStatementResponse" {
 			if errResp.ErrorCode == errStillGenerating {
-				fmt.Printf("  报表生成中，等待重试 (%d/%d)...\n", i+1, maxRetries)
 				time.Sleep(2 * time.Second)
 				continue
 			}
 			if errResp.ErrorCode == errRateLimit {
-				fmt.Println("  触发速率限制，等待 10 秒...")
 				time.Sleep(10 * time.Second)
 				continue
 			}
 			if errResp.Status != "Success" {
-				return nil, nil, fmt.Errorf("API 错误 [%d]: %s", errResp.ErrorCode, errResp.ErrorMessage)
+				return nil, nil, &APIError{Code: errResp.ErrorCode, Message: errResp.ErrorMessage}
 			}
 		}
 
@@ -124,15 +153,21 @@ func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte,
 
 // FetchQuery 完整的获取流程：SendRequest + GetStatement
 func (c *Client) FetchQuery(queryID string) (*FlexQueryResponse, []byte, error) {
-	fmt.Printf("发送 Flex Query 请求 (QueryID: %s)...\n", queryID)
-
 	refCode, err := c.SendRequest(queryID)
 	if err != nil {
 		return nil, nil, err
 	}
-	fmt.Printf("获取到 ReferenceCode: %s\n", refCode)
 
-	fmt.Println("正在获取报表数据...")
+	return c.GetStatement(refCode)
+}
+
+// FetchQueryRange 使用日期覆盖获取指定区间的数据，日期格式为 YYYYMMDD。
+func (c *Client) FetchQueryRange(queryID, from, to string) (*FlexQueryResponse, []byte, error) {
+	refCode, err := c.SendRequestRange(queryID, from, to)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	return c.GetStatement(refCode)
 }
 
