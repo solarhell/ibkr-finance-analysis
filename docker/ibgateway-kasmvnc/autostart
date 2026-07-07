@@ -1,0 +1,34 @@
+#!/bin/bash
+set -u
+
+export DISPLAY="${DISPLAY:-:1}"
+export LIBGL_ALWAYS_SOFTWARE=1
+
+JTS_CONFIG_DIR="${JTS_CONFIG_DIR:-/config/Jts}"
+mkdir -p "${JTS_CONFIG_DIR}"
+
+(
+  while sleep 2; do
+    ids="$(xdotool search --name 'IBKR Gateway|Interactive Brokers|Trading Login' 2>/dev/null || true)"
+    [ -n "${ids}" ] || continue
+
+    visible="$(xdotool search --onlyvisible --name '.+' 2>/dev/null || true)"
+    for wid in ${ids}; do
+      printf '%s\n' "${visible}" | grep -qx "${wid}" || xdotool windowactivate "${wid}" 2>/dev/null || true
+      xdotool set_desktop_for_window "${wid}" 0 windowraise "${wid}" windowmove "${wid}" 10 10 2>/dev/null || true
+      wmctrl -i -r "${wid}" -b add,above 2>/dev/null || true
+    done
+  done
+) &
+
+while true; do
+  echo "[autostart] starting IB Gateway"
+  /opt/ibgateway/ibgateway \
+    -J-DjtsConfigDir="${JTS_CONFIG_DIR}" \
+    "${JTS_CONFIG_DIR}" \
+    ndc1.ibllc.com:4000 \
+    language=https://download2.interactivebrokers.com/installers/shared/i18n/ib
+
+  echo "[autostart] IB Gateway exited, restarting in 2 seconds"
+  sleep 2
+done

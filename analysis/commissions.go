@@ -7,17 +7,17 @@ import (
 )
 
 type SymbolCommission struct {
-	Symbol     string
-	Category   string
-	Commission float64
-	Trades     int
+	Symbol     string  `json:"symbol"`
+	Category   string  `json:"category"`
+	Commission float64 `json:"commission"`
+	Trades     int     `json:"trades"`
 }
 
 type CommissionReport struct {
-	BySymbol    []SymbolCommission
-	ByCategory  map[string]float64
-	TotalComm   float64
-	TotalTrades int
+	BySymbol    []SymbolCommission `json:"by_symbol"`
+	ByCategory  map[string]float64 `json:"by_category"`
+	TotalComm   float64            `json:"total_commission"`
+	TotalTrades int                `json:"total_trades"`
 }
 
 func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *CommissionReport {

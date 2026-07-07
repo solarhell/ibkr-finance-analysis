@@ -8,27 +8,27 @@ import (
 )
 
 type SymbolPnL struct {
-	Symbol      string
-	RealizedPnL float64
-	Trades      int
-	Wins        int
-	Commission  float64
+	Symbol      string  `json:"symbol"`
+	RealizedPnL float64 `json:"realized_pnl"`
+	Trades      int     `json:"trades"`
+	Wins        int     `json:"wins"`
+	Commission  float64 `json:"commission"`
 }
 
 type PeriodPnL struct {
-	Period      string
-	RealizedPnL float64
-	Trades      int
-	Commission  float64
+	Period      string  `json:"period"`
+	RealizedPnL float64 `json:"realized_pnl"`
+	Trades      int     `json:"trades"`
+	Commission  float64 `json:"commission"`
 }
 
 type PnLReport struct {
-	BySymbol    []SymbolPnL
-	ByMonth     []PeriodPnL
-	TotalPnL    float64
-	TotalTrades int
-	WinRate     float64
-	TotalComm   float64
+	BySymbol    []SymbolPnL `json:"by_symbol"`
+	ByMonth     []PeriodPnL `json:"by_month"`
+	TotalPnL    float64     `json:"total_pnl"`
+	TotalTrades int         `json:"total_trades"`
+	WinRate     float64     `json:"win_rate"`
+	TotalComm   float64     `json:"total_commission"`
 }
 
 type realizedPnLEvent struct {

@@ -40,8 +40,7 @@ type flexRangeFetcher interface {
 }
 
 func main() {
-	if err := startTUI(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	if code := runCLI(os.Args[1:], os.Stdout, os.Stderr); code != 0 {
 		os.Exit(1)
 	}
 }
@@ -89,7 +88,7 @@ func loadLatestData(cfg *Config) ([]flex.FlexStatement, error) {
 	}
 
 	if len(allStatements) == 0 {
-		return nil, fmt.Errorf("无可用数据，请在 TUI 中按 r 同步全量数据")
+		return nil, fmt.Errorf("无可用数据，请先执行 sync")
 	}
 	return allStatements, nil
 }

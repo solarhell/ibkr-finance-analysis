@@ -7,19 +7,19 @@ import (
 )
 
 type SymbolDividend struct {
-	Symbol       string
-	Gross        float64
-	Withholding  float64
-	Net          float64
-	Transactions int
+	Symbol       string  `json:"symbol"`
+	Gross        float64 `json:"gross"`
+	Withholding  float64 `json:"withholding"`
+	Net          float64 `json:"net"`
+	Transactions int     `json:"transactions"`
 }
 
 type DividendReport struct {
-	BySymbol      []SymbolDividend
-	TotalGross    float64
-	TotalWithhold float64
-	TotalNet      float64
-	TotalCount    int
+	BySymbol      []SymbolDividend `json:"by_symbol"`
+	TotalGross    float64          `json:"total_gross"`
+	TotalWithhold float64          `json:"total_withholding"`
+	TotalNet      float64          `json:"total_net"`
+	TotalCount    int              `json:"total_count"`
 }
 
 func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *DividendReport {

@@ -9,7 +9,7 @@
 # 4. 复制生成的 Token 到下方
 token = "your_personal_access_token_here"
 
-# 你的 IBKR 账户 ID，用于在 TUI 中显示当前账户
+# 你的 IBKR 账户 ID，用于在 JSON 输出中标识当前账户
 # 格式类似: U1234567
 account_id = "U1234567"
 

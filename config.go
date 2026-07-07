@@ -5,31 +5,35 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/spf13/viper"
+	"github.com/knadh/koanf/parsers/toml/v2"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
 )
 
 type Config struct {
-	Token     string            `mapstructure:"token"`
-	AccountID string            `mapstructure:"account_id"`
-	Queries   map[string]string `mapstructure:"queries"`
-	DataDir   string            `mapstructure:"data_dir"`
+	Token     string            `koanf:"token"`
+	AccountID string            `koanf:"account_id"`
+	Queries   map[string]string `koanf:"queries"`
+	DataDir   string            `koanf:"data_dir"`
 }
 
 func LoadConfig() (*Config, error) {
-	viper.SetConfigName("config")
-	viper.SetConfigType("toml")
-	viper.AddConfigPath(".")
-	viper.AddConfigPath("$HOME/.ibkr")
+	configPath, err := findConfigPath()
+	if err != nil {
+		return nil, err
+	}
 
-	viper.SetDefault("data_dir", "./data")
-
-	if err := viper.ReadInConfig(); err != nil {
+	k := koanf.New(".")
+	if err := k.Load(file.Provider(configPath), toml.Parser()); err != nil {
 		return nil, fmt.Errorf("读取配置文件失败: %w", err)
 	}
 
 	var cfg Config
-	if err := viper.Unmarshal(&cfg); err != nil {
+	if err := k.Unmarshal("", &cfg); err != nil {
 		return nil, fmt.Errorf("解析配置失败: %w", err)
+	}
+	if cfg.DataDir == "" {
+		cfg.DataDir = "./data"
 	}
 
 	if cfg.Token == "" {
@@ -47,4 +51,19 @@ func LoadConfig() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+func findConfigPath() (string, error) {
+	candidates := []string{"config.toml"}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, filepath.Join(home, ".ibkr", "config.toml"))
+	}
+
+	for _, path := range candidates {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+	}
+
+	return "", fmt.Errorf("读取配置文件失败: 未找到 config.toml，请在当前目录或 ~/.ibkr/ 下创建配置文件")
 }

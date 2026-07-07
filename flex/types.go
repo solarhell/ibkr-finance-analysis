@@ -36,26 +36,26 @@ type FlexStatement struct {
 }
 
 type Trade struct {
-	Symbol          string  `xml:"symbol,attr"`
-	Description     string  `xml:"description,attr"`
-	AssetCategory   string  `xml:"assetCategory,attr"`
-	Currency        string  `xml:"currency,attr"`
-	TradeDate       string  `xml:"tradeDate,attr"`
-	DateTime        string  `xml:"dateTime,attr"`
-	Quantity        float64 `xml:"quantity,attr"`
-	TradePrice      float64 `xml:"tradePrice,attr"`
-	Proceeds        float64 `xml:"proceeds,attr"`
-	Cost            float64 `xml:"cost,attr"`
-	RealizedPnL     float64 `xml:"fifoPnlRealized,attr"`
-	Commission      float64 `xml:"ibCommission,attr"`
-	CommissionCurr  string  `xml:"ibCommissionCurrency,attr"`
-	BuySell         string  `xml:"buySell,attr"`
-	OpenCloseInd    string  `xml:"openCloseIndicator,attr"`
-	TransactionType string  `xml:"transactionType,attr"`
-	NetCash         float64 `xml:"netCash,attr"`
-	FxRateToBase    float64 `xml:"fxRateToBase,attr"`
-	TransactionID   string  `xml:"transactionID,attr"`
-	OrderID         string  `xml:"ibOrderID,attr"`
+	Symbol          string  `xml:"symbol,attr" json:"symbol"`
+	Description     string  `xml:"description,attr" json:"description"`
+	AssetCategory   string  `xml:"assetCategory,attr" json:"asset_category"`
+	Currency        string  `xml:"currency,attr" json:"currency"`
+	TradeDate       string  `xml:"tradeDate,attr" json:"trade_date"`
+	DateTime        string  `xml:"dateTime,attr" json:"date_time"`
+	Quantity        float64 `xml:"quantity,attr" json:"quantity"`
+	TradePrice      float64 `xml:"tradePrice,attr" json:"trade_price"`
+	Proceeds        float64 `xml:"proceeds,attr" json:"proceeds"`
+	Cost            float64 `xml:"cost,attr" json:"cost"`
+	RealizedPnL     float64 `xml:"fifoPnlRealized,attr" json:"realized_pnl"`
+	Commission      float64 `xml:"ibCommission,attr" json:"commission"`
+	CommissionCurr  string  `xml:"ibCommissionCurrency,attr" json:"commission_currency"`
+	BuySell         string  `xml:"buySell,attr" json:"buy_sell"`
+	OpenCloseInd    string  `xml:"openCloseIndicator,attr" json:"open_close_indicator"`
+	TransactionType string  `xml:"transactionType,attr" json:"transaction_type"`
+	NetCash         float64 `xml:"netCash,attr" json:"net_cash"`
+	FxRateToBase    float64 `xml:"fxRateToBase,attr" json:"fx_rate_to_base"`
+	TransactionID   string  `xml:"transactionID,attr" json:"transaction_id"`
+	OrderID         string  `xml:"ibOrderID,attr" json:"order_id"`
 }
 
 type OpenPosition struct {

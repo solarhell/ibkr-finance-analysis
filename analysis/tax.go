@@ -9,25 +9,25 @@ import (
 )
 
 type DividendTaxRefundEntry struct {
-	Date          string
-	Symbol        string
-	Source        string
-	Code          string
-	Description   string
-	Currency      string
-	Amount        float64
-	TransactionID string
+	Date          string  `json:"date"`
+	Symbol        string  `json:"symbol"`
+	Source        string  `json:"source"`
+	Code          string  `json:"code"`
+	Description   string  `json:"description"`
+	Currency      string  `json:"currency"`
+	Amount        float64 `json:"amount"`
+	TransactionID string  `json:"transaction_id"`
 }
 
 type DividendTaxRefundReport struct {
-	Entries                 []DividendTaxRefundEntry
-	TotalRefund             float64
-	TotalWithholdingTax     float64
-	TotalTaxReceivables     float64
-	TotalTransactionTax     float64
-	TotalSalesTax           float64
-	StatementFundsScanned   int
-	CashTransactionsScanned int
+	Entries                 []DividendTaxRefundEntry `json:"entries"`
+	TotalRefund             float64                  `json:"total_refund"`
+	TotalWithholdingTax     float64                  `json:"total_withholding_tax"`
+	TotalTaxReceivables     float64                  `json:"total_tax_receivables"`
+	TotalTransactionTax     float64                  `json:"total_transaction_tax"`
+	TotalSalesTax           float64                  `json:"total_sales_tax"`
+	StatementFundsScanned   int                      `json:"statement_funds_scanned"`
+	CashTransactionsScanned int                      `json:"cash_transactions_scanned"`
 }
 
 func AnalyzeDividendTaxRefunds(statements []flex.FlexStatement, from, to string) *DividendTaxRefundReport {

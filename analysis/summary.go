@@ -7,30 +7,30 @@ import (
 )
 
 type PositionSummary struct {
-	Symbol        string
-	Category      string
-	Currency      string
-	Position      float64
-	MarkPrice     float64
-	CostBasis     float64
-	PositionValue float64
-	UnrealizedPnL float64
+	Symbol        string  `json:"symbol"`
+	Category      string  `json:"category"`
+	Currency      string  `json:"currency"`
+	Position      float64 `json:"position"`
+	MarkPrice     float64 `json:"mark_price"`
+	CostBasis     float64 `json:"cost_basis"`
+	PositionValue float64 `json:"position_value"`
+	UnrealizedPnL float64 `json:"unrealized_pnl"`
 }
 
 type SummaryReport struct {
-	Positions           []PositionSummary
-	TotalValue          float64
-	TotalUnrealPnL      float64
-	TotalRealPnL        float64
-	TotalDivNet         float64
-	TotalDivTaxRefund   float64
-	TotalWithholdingTax float64
-	TotalTaxReceivables float64
-	TotalCommission     float64
-	CashBalance         float64
-	TotalDeposits       float64
-	TotalWithdrawals    float64
-	AccountValue        float64 // 持仓 + 现金
+	Positions           []PositionSummary `json:"positions"`
+	TotalValue          float64           `json:"total_value"`
+	TotalUnrealPnL      float64           `json:"total_unrealized_pnl"`
+	TotalRealPnL        float64           `json:"total_realized_pnl"`
+	TotalDivNet         float64           `json:"total_dividend_net"`
+	TotalDivTaxRefund   float64           `json:"total_dividend_tax_refund"`
+	TotalWithholdingTax float64           `json:"total_withholding_tax"`
+	TotalTaxReceivables float64           `json:"total_tax_receivables"`
+	TotalCommission     float64           `json:"total_commission"`
+	CashBalance         float64           `json:"cash_balance"`
+	TotalDeposits       float64           `json:"total_deposits"`
+	TotalWithdrawals    float64           `json:"total_withdrawals"`
+	AccountValue        float64           `json:"account_value"`
 }
 
 func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryReport {
