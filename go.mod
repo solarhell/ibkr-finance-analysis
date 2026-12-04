@@ -1,6 +1,6 @@
 module github.com/solarhell/ibkr-finance-analysis
 
-go 1.26
+go 1.27
 
 require (
 	github.com/knadh/koanf/parsers/toml/v2 v2.2.2
