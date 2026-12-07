@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"encoding/xml"
 	"fmt"
 	"os"
@@ -205,7 +206,7 @@ func loadSnapshotManifest(dataDir string) (*snapshotManifest, error) {
 
 func saveSnapshotManifest(dataDir string, manifest snapshotManifest) error {
 	path := filepath.Join(dataDir, snapshotManifestName)
-	data, err := json.MarshalIndent(manifest, "", "  ")
+	data, err := json.Marshal(manifest, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("生成快照索引失败: %w", err)
 	}
