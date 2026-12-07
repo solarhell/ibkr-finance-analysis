@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -361,11 +362,13 @@ func (c cliContext) writeError(command, accountID, asOf, code, message string) i
 }
 
 func (c cliContext) write(resp cliResponse) {
-	enc := json.NewEncoder(c.stdout)
+	var opts []json.Options
 	if c.pretty {
-		enc.SetIndent("", "  ")
+		opts = append(opts, jsontext.WithIndent("  "))
 	}
-	_ = enc.Encode(resp)
+	if data, err := json.Marshal(resp, opts...); err == nil {
+		_, _ = c.stdout.Write(append(data, '\n'))
+	}
 }
 
 func errorCode(err error) string {
