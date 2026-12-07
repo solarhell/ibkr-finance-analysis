@@ -79,7 +79,7 @@ func (c *Client) SendRequestRange(queryID, from, to string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("发送请求失败: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -118,7 +118,7 @@ func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte,
 		}
 
 		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			return nil, nil, fmt.Errorf("读取响应失败: %w", err)
 		}
