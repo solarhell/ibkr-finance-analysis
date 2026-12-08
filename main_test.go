@@ -42,11 +42,11 @@ func TestFetchQueryHistoryStopsOnStatementUnavailable(t *testing.T) {
 	client := &fakeRangeFetcher{
 		responses: []fakeRangeResponse{
 			{
-				resp: &flex.FlexQueryResponse{
+				resp: &flex.QueryResponse{
 					XMLName:        xml.Name{Space: "", Local: ""},
 					QueryName:      "",
 					Type:           "",
-					FlexStatements: []flex.FlexStatement{stmt},
+					FlexStatements: []flex.Statement{stmt},
 				},
 				rawXML: []byte("<FlexQueryResponse/>"),
 				err:    nil,
@@ -87,7 +87,7 @@ type fakeRangeFetcher struct {
 }
 
 type fakeRangeResponse struct {
-	resp   *flex.FlexQueryResponse
+	resp   *flex.QueryResponse
 	rawXML []byte
 	err    error
 }
@@ -98,7 +98,7 @@ type fakeRangeCall struct {
 	to      string
 }
 
-func (f *fakeRangeFetcher) FetchQueryRange(queryID, from, to string) (*flex.FlexQueryResponse, []byte, error) {
+func (f *fakeRangeFetcher) FetchQueryRange(queryID, from, to string) (*flex.QueryResponse, []byte, error) {
 	f.calls = append(f.calls, fakeRangeCall{queryID: queryID, from: from, to: to})
 	if len(f.responses) == 0 {
 		return nil, nil, &flex.APIError{Code: 1003, Message: "Statement is not available"}

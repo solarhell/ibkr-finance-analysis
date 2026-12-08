@@ -4,8 +4,8 @@ import "github.com/solarhell/ibkr-finance-analysis/flex"
 
 // 以下辅助函数返回字段齐全的零值字面量，用例按需改写字段。
 
-func newStatement() flex.FlexStatement {
-	return flex.FlexStatement{
+func newStatement() flex.Statement {
+	return flex.Statement{
 		AccountID:        "",
 		FromDate:         "",
 		ToDate:           "",

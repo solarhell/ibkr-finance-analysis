@@ -58,7 +58,7 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 // 命令失败时也保留已加载的部分，用于填充响应中的账户与日期。
 type commandState struct {
 	cfg        *Config
-	statements []flex.FlexStatement
+	statements []flex.Statement
 	data       any
 	warnings   []string
 }
@@ -74,39 +74,39 @@ func (s *commandState) dispatch(command string, args []string) error {
 		return withNoArgs(command, args, s.runSync)
 	case "summary":
 		return withNoArgs(command, args, func() error {
-			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return s.analyze(func(statements []flex.Statement) (any, error) {
 				return analysis.AnalyzeSummary(statements, "", ""), nil
 			})
 		})
 	case "pnl":
-		return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+		return s.analyze(func(statements []flex.Statement) (any, error) {
 			return runPnLCommand(args, statements)
 		})
 	case "positions":
 		return withNoArgs(command, args, func() error {
-			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return s.analyze(func(statements []flex.Statement) (any, error) {
 				return analysis.AnalyzeSummary(statements, "", "").Positions, nil
 			})
 		})
 	case "trades":
-		return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+		return s.analyze(func(statements []flex.Statement) (any, error) {
 			return runTradesCommand(args, statements)
 		})
 	case "dividends":
 		return withNoArgs(command, args, func() error {
-			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return s.analyze(func(statements []flex.Statement) (any, error) {
 				return analysis.AnalyzeDividends(statements, "", ""), nil
 			})
 		})
 	case "tax-refunds", "tax":
 		return withNoArgs(command, args, func() error {
-			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return s.analyze(func(statements []flex.Statement) (any, error) {
 				return analysis.AnalyzeDividendTaxRefunds(statements, "", ""), nil
 			})
 		})
 	case "commissions":
 		return withNoArgs(command, args, func() error {
-			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return s.analyze(func(statements []flex.Statement) (any, error) {
 				return analysis.AnalyzeCommissions(statements, "", ""), nil
 			})
 		})
@@ -126,7 +126,7 @@ func withNoArgs(command string, args []string, run func() error) error {
 }
 
 // analyze 加载配置与最新报表，再用 fn 生成命令输出。
-func (s *commandState) analyze(fn func(statements []flex.FlexStatement) (any, error)) error {
+func (s *commandState) analyze(fn func(statements []flex.Statement) (any, error)) error {
 	var err error
 	s.cfg, s.statements, err = loadCLIData()
 	if err != nil {
@@ -176,7 +176,7 @@ func requireNoArgs(command string, args []string) error {
 	return fmt.Errorf("%s does not accept arguments: %s", command, strings.Join(args, " "))
 }
 
-func loadCLIData() (*Config, []flex.FlexStatement, error) {
+func loadCLIData() (*Config, []flex.Statement, error) {
 	cfg, err := LoadConfig()
 	if err != nil {
 		return nil, nil, err
@@ -207,7 +207,7 @@ type periodResult struct {
 	TaxRefunds *analysis.DividendTaxRefundReport `json:"tax_refunds"`
 }
 
-func runPnLCommand(args []string, statements []flex.FlexStatement) (*periodResult, error) {
+func runPnLCommand(args []string, statements []flex.Statement) (*periodResult, error) {
 	fs := flag.NewFlagSet("pnl", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	period := fs.String("period", "all", "month, 1m, 6m, ytd, 1y, all")
@@ -235,7 +235,7 @@ func runPnLCommand(args []string, statements []flex.FlexStatement) (*periodResul
 	}, nil
 }
 
-func runTradesCommand(args []string, statements []flex.FlexStatement) ([]flex.Trade, error) {
+func runTradesCommand(args []string, statements []flex.Statement) ([]flex.Trade, error) {
 	fs := flag.NewFlagSet("trades", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	limit := fs.Int("limit", 50, "maximum number of trades to return")
@@ -260,7 +260,7 @@ func runTradesCommand(args []string, statements []flex.FlexStatement) ([]flex.Tr
 	return filtered, nil
 }
 
-func collectTrades(statements []flex.FlexStatement) []flex.Trade {
+func collectTrades(statements []flex.Statement) []flex.Trade {
 	var trades []flex.Trade
 	for _, stmt := range statements {
 		trades = append(trades, stmt.Trades...)
@@ -271,7 +271,7 @@ func collectTrades(statements []flex.FlexStatement) []flex.Trade {
 	return trades
 }
 
-func resolvePeriod(period string, statements []flex.FlexStatement) (string, string, string, error) {
+func resolvePeriod(period string, statements []flex.Statement) (string, string, string, error) {
 	anchor, ok := latestStatementTime(statements)
 	if !ok {
 		return "", "", "", nil
@@ -297,7 +297,7 @@ func resolvePeriod(period string, statements []flex.FlexStatement) (string, stri
 	}
 }
 
-func latestStatementTime(statements []flex.FlexStatement) (time.Time, bool) {
+func latestStatementTime(statements []flex.Statement) (time.Time, bool) {
 	var latest time.Time
 	for _, stmt := range statements {
 		d := normalizeIBDate(stmt.ToDate)
@@ -315,7 +315,7 @@ func latestStatementTime(statements []flex.FlexStatement) (time.Time, bool) {
 	return latest, !latest.IsZero()
 }
 
-func latestStatementDate(statements []flex.FlexStatement) string {
+func latestStatementDate(statements []flex.Statement) string {
 	latest, ok := latestStatementTime(statements)
 	if !ok {
 		return ""
@@ -333,7 +333,7 @@ func normalizeIBDate(date string) string {
 	return ""
 }
 
-func accountIDFrom(cfg *Config, statements []flex.FlexStatement) string {
+func accountIDFrom(cfg *Config, statements []flex.Statement) string {
 	if cfg != nil && cfg.AccountID != "" {
 		return cfg.AccountID
 	}

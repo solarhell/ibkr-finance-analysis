@@ -54,7 +54,7 @@ func TestAnalyzeDividendTaxRefundsUsesPostedCashFlows(t *testing.T) {
 		cashTransaction(-1, "Withholding Tax", "2026-01-11",
 			"ordinary withholding should not be a refund", "DETAIL", "cash-withholding"),
 	}
-	statements := []flex.FlexStatement{stmt}
+	statements := []flex.Statement{stmt}
 
 	report := analysis.AnalyzeDividendTaxRefunds(statements, "20260101", "20260131")
 

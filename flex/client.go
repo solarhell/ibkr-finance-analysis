@@ -113,7 +113,7 @@ func (c *Client) SendRequestRange(queryID, from, to string) (string, error) {
 }
 
 // GetStatement 轮询获取报表数据
-func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte, error) {
+func (c *Client) GetStatement(referenceCode string) (*QueryResponse, []byte, error) {
 	maxRetries := 20
 	for range maxRetries {
 		c.rateLimit()
@@ -133,8 +133,8 @@ func (c *Client) GetStatement(referenceCode string) (*FlexQueryResponse, []byte,
 			continue
 		}
 
-		// 解析为完整的 FlexQueryResponse
-		var result FlexQueryResponse
+		// 解析为完整的 QueryResponse
+		var result QueryResponse
 		if unmarshalErr := xml.Unmarshal(body, &result); unmarshalErr != nil {
 			return nil, nil, fmt.Errorf("解析报表失败: %w", unmarshalErr)
 		}
@@ -192,7 +192,7 @@ func (c *Client) get(requestURL string) ([]byte, error) {
 }
 
 // FetchQuery 完整的获取流程：SendRequest + GetStatement
-func (c *Client) FetchQuery(queryID string) (*FlexQueryResponse, []byte, error) {
+func (c *Client) FetchQuery(queryID string) (*QueryResponse, []byte, error) {
 	refCode, err := c.SendRequest(queryID)
 	if err != nil {
 		return nil, nil, err
@@ -202,7 +202,7 @@ func (c *Client) FetchQuery(queryID string) (*FlexQueryResponse, []byte, error) 
 }
 
 // FetchQueryRange 使用日期覆盖获取指定区间的数据，日期格式为 YYYYMMDD。
-func (c *Client) FetchQueryRange(queryID, from, to string) (*FlexQueryResponse, []byte, error) {
+func (c *Client) FetchQueryRange(queryID, from, to string) (*QueryResponse, []byte, error) {
 	refCode, err := c.SendRequestRange(queryID, from, to)
 	if err != nil {
 		return nil, nil, err

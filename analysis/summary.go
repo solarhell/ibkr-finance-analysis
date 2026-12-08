@@ -33,7 +33,7 @@ type SummaryReport struct {
 	AccountValue        float64           `json:"account_value"`
 }
 
-func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryReport {
+func AnalyzeSummary(statements []flex.Statement, from, to string) *SummaryReport {
 	report := &SummaryReport{
 		Positions:           nil,
 		TotalValue:          0,
@@ -124,7 +124,7 @@ func summarizePosition(op flex.OpenPosition, costBySymbol map[string]float64) Po
 	}
 }
 
-func latestStatementToDate(statements []flex.FlexStatement) string {
+func latestStatementToDate(statements []flex.Statement) string {
 	var latest string
 	for _, stmt := range statements {
 		if stmt.ToDate > latest {

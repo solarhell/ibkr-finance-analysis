@@ -30,7 +30,7 @@ type DividendTaxRefundReport struct {
 	CashTransactionsScanned int                      `json:"cash_transactions_scanned"`
 }
 
-func AnalyzeDividendTaxRefunds(statements []flex.FlexStatement, from, to string) *DividendTaxRefundReport {
+func AnalyzeDividendTaxRefunds(statements []flex.Statement, from, to string) *DividendTaxRefundReport {
 	report := &DividendTaxRefundReport{
 		Entries:                 []DividendTaxRefundEntry{},
 		TotalRefund:             0,
