@@ -16,7 +16,7 @@ func TestAnalyzePnLCarriesFIFOAcrossPeriodBoundary(t *testing.T) {
 		newTrade("XYZ", "2026-01-10", "2026-01-10;09:30:00", -4, 480, -1),
 		newTrade("XYZ", "2026-02-20", "2026-02-20;09:30:00", -6, 660, -1.2),
 	}
-	statements := []flex.FlexStatement{stmt}
+	statements := []flex.Statement{stmt}
 
 	report := analysis.AnalyzePnL(statements, "20260101", "20260131")
 
@@ -45,7 +45,7 @@ func TestAnalyzePnLRecordsShortBookTradeExpiryOnExpiryDate(t *testing.T) {
 		newTrade("OPT", "2026-01-05", "2026-01-05;09:30:00", -1, 100, -0.5),
 		expiry,
 	}
-	statements := []flex.FlexStatement{stmt}
+	statements := []flex.Statement{stmt}
 
 	report := analysis.AnalyzePnL(statements, "20260201", "20260228")
 

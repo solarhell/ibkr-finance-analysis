@@ -12,20 +12,16 @@ type SendRequestResponse struct {
 	ErrorMessage  string   `xml:"ErrorMessage"`
 }
 
-// FlexQueryResponse 是 GetStatement 的响应（完整的 Flex Query 数据）。
-//
-//nolint:revive // 类型名与 IBKR Flex XML 根元素同名，且已被 main 包等调用方使用，改名会破坏对外 API
-type FlexQueryResponse struct {
-	XMLName        xml.Name        `xml:"FlexQueryResponse"`
-	QueryName      string          `xml:"queryName,attr"`
-	Type           string          `xml:"type,attr"`
-	FlexStatements []FlexStatement `xml:"FlexStatements>FlexStatement"`
+// QueryResponse 是 GetStatement 的响应（完整的 Flex Query 数据）。
+type QueryResponse struct {
+	XMLName        xml.Name    `xml:"FlexQueryResponse"`
+	QueryName      string      `xml:"queryName,attr"`
+	Type           string      `xml:"type,attr"`
+	FlexStatements []Statement `xml:"FlexStatements>FlexStatement"`
 }
 
-// FlexStatement 是单个账户在一个报表区间内的 Flex 数据。
-//
-//nolint:revive // 类型名与 IBKR Flex XML 元素同名，且已被 analysis 包等调用方使用，改名会破坏对外 API
-type FlexStatement struct {
+// Statement 是单个账户在一个报表区间内的 Flex 数据。
+type Statement struct {
 	AccountID     string `xml:"accountId,attr"`
 	FromDate      string `xml:"fromDate,attr"`
 	ToDate        string `xml:"toDate,attr"`

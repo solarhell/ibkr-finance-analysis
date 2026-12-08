@@ -20,7 +20,7 @@ type CommissionReport struct {
 	TotalTrades int                `json:"total_trades"`
 }
 
-func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *CommissionReport {
+func AnalyzeCommissions(statements []flex.Statement, from, to string) *CommissionReport {
 	symbolMap := make(map[string]*SymbolCommission)
 	catMap := make(map[string]float64)
 

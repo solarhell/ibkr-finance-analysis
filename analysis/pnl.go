@@ -132,7 +132,7 @@ func isShortLot(l fifoLot) bool { return l.isShort }
 func isLongLot(l fifoLot) bool { return !l.isShort }
 
 // computeCostBasisFromTrades 返回每个标的当前持仓的 FIFO 总成本（仍持有的批次）
-func computeCostBasisFromTrades(statements []flex.FlexStatement) map[string]float64 {
+func computeCostBasisFromTrades(statements []flex.Statement) map[string]float64 {
 	var allTrades []flex.Trade
 	for _, stmt := range statements {
 		allTrades = append(allTrades, stmt.Trades...)
@@ -191,7 +191,7 @@ func monthOf(date string) string {
 	return ""
 }
 
-func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
+func AnalyzePnL(statements []flex.Statement, from, to string) *PnLReport {
 	// FIFO 状态需要完整历史来承接跨周期持仓，但盈亏只归属到筛选范围内的平仓交易日期。
 	var allTrades []flex.Trade
 	for _, stmt := range statements {

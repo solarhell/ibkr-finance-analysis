@@ -22,7 +22,7 @@ type DividendReport struct {
 	TotalCount    int              `json:"total_count"`
 }
 
-func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *DividendReport {
+func AnalyzeDividends(statements []flex.Statement, from, to string) *DividendReport {
 	symbolMap := make(map[string]*SymbolDividend)
 	symbolEntry := func(sym string) *SymbolDividend {
 		sd, ok := symbolMap[sym]

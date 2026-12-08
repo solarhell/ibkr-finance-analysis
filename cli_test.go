@@ -101,7 +101,7 @@ func TestRunPnLCommandPeriodYTD(t *testing.T) {
 		newTrade("ABC", "2026-01-10", "2026-01-10;09:30:00", 1, -10),
 		newTrade("ABC", "2026-02-10", "2026-02-10;09:30:00", -1, 12),
 	}
-	statements := []flex.FlexStatement{stmt}
+	statements := []flex.Statement{stmt}
 
 	result, err := runPnLCommand([]string{"--period", "ytd"}, statements)
 	if err != nil {

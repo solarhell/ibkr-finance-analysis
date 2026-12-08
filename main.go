@@ -37,7 +37,7 @@ type historyWindow struct {
 }
 
 type flexRangeFetcher interface {
-	FetchQueryRange(queryID, from, to string) (*flex.FlexQueryResponse, []byte, error)
+	FetchQueryRange(queryID, from, to string) (*flex.QueryResponse, []byte, error)
 }
 
 func main() {
@@ -46,7 +46,7 @@ func main() {
 	}
 }
 
-func loadLatestData(cfg *Config) ([]flex.FlexStatement, error) {
+func loadLatestData(cfg *Config) ([]flex.Statement, error) {
 	manifest, err := loadSnapshotManifest(cfg.DataDir)
 	if err == nil && len(manifest.Files) > 0 {
 		return loadManifestStatements(cfg.DataDir, manifest)
@@ -63,8 +63,8 @@ func loadLatestData(cfg *Config) ([]flex.FlexStatement, error) {
 }
 
 // loadManifestStatements 按快照索引读取全部报表文件。
-func loadManifestStatements(dataDir string, manifest *snapshotManifest) ([]flex.FlexStatement, error) {
-	var allStatements []flex.FlexStatement
+func loadManifestStatements(dataDir string, manifest *snapshotManifest) ([]flex.Statement, error) {
+	var allStatements []flex.Statement
 	sort.Slice(manifest.Files, func(i, j int) bool {
 		if manifest.Files[i].Query == manifest.Files[j].Query {
 			return manifest.Files[i].ToDate > manifest.Files[j].ToDate
@@ -83,8 +83,8 @@ func loadManifestStatements(dataDir string, manifest *snapshotManifest) ([]flex.
 }
 
 // loadLatestQueryFiles 没有快照索引时，按查询名读取各自最新的报表文件。
-func loadLatestQueryFiles(cfg *Config) ([]flex.FlexStatement, error) {
-	var allStatements []flex.FlexStatement
+func loadLatestQueryFiles(cfg *Config) ([]flex.Statement, error) {
+	var allStatements []flex.Statement
 	for name := range cfg.Queries {
 		pattern := filepath.Join(cfg.DataDir, name+"_*.xml")
 		matches, err := filepath.Glob(pattern)
@@ -108,11 +108,11 @@ func loadLatestQueryFiles(cfg *Config) ([]flex.FlexStatement, error) {
 	return allStatements, nil
 }
 
-func fetchAllHistory(cfg *Config, client flexRangeFetcher, queries map[string]string) ([]flex.FlexStatement, []string, error) {
+func fetchAllHistory(cfg *Config, client flexRangeFetcher, queries map[string]string) ([]flex.Statement, []string, error) {
 	runID := time.Now().Format("20060102_150405")
 	var manifest snapshotManifest
 	manifest.GeneratedAt = time.Now().Format(time.RFC3339)
-	var allStatements []flex.FlexStatement
+	var allStatements []flex.Statement
 	var logs []string
 
 	queryNames := make([]string, 0, len(queries))
@@ -142,9 +142,9 @@ func fetchAllHistory(cfg *Config, client flexRangeFetcher, queries map[string]st
 	return allStatements, logs, nil
 }
 
-func fetchQueryHistory(dataDir string, client flexRangeFetcher, name, qid, runID string) ([]snapshotFile, []flex.FlexStatement, []string, error) {
+func fetchQueryHistory(dataDir string, client flexRangeFetcher, name, qid, runID string) ([]snapshotFile, []flex.Statement, []string, error) {
 	var files []snapshotFile
-	var allStatements []flex.FlexStatement
+	var allStatements []flex.Statement
 	var logs []string
 
 	for _, window := range buildHistoryWindows(time.Now(), maxHistoryWindows) {
@@ -230,12 +230,12 @@ func saveSnapshotManifest(dataDir string, manifest snapshotManifest) error {
 	return nil
 }
 
-func loadStatementsFile(path string) ([]flex.FlexStatement, error) {
+func loadStatementsFile(path string) ([]flex.Statement, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("读取 %s 失败: %w", path, err)
 	}
-	var resp flex.FlexQueryResponse
+	var resp flex.QueryResponse
 	if unmarshalErr := xml.Unmarshal(data, &resp); unmarshalErr != nil {
 		return nil, fmt.Errorf("解析 %s 失败: %w", path, unmarshalErr)
 	}
