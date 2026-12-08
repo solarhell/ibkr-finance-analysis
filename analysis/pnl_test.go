@@ -1,43 +1,24 @@
-package analysis
+package analysis_test
 
 import (
-	"math"
 	"testing"
 
+	"github.com/solarhell/ibkr-finance-analysis/analysis"
 	"github.com/solarhell/ibkr-finance-analysis/flex"
 )
 
 func TestAnalyzePnLCarriesFIFOAcrossPeriodBoundary(t *testing.T) {
-	statements := []flex.FlexStatement{{
-		Trades: []flex.Trade{
-			{
-				Symbol:     "XYZ",
-				TradeDate:  "2025-12-15",
-				DateTime:   "2025-12-15;09:30:00",
-				Quantity:   10,
-				Proceeds:   -1000,
-				Commission: -1,
-			},
-			{
-				Symbol:     "XYZ",
-				TradeDate:  "2026-01-10",
-				DateTime:   "2026-01-10;09:30:00",
-				Quantity:   -4,
-				Proceeds:   480,
-				Commission: -1,
-			},
-			{
-				Symbol:     "XYZ",
-				TradeDate:  "2026-02-20",
-				DateTime:   "2026-02-20;09:30:00",
-				Quantity:   -6,
-				Proceeds:   660,
-				Commission: -1.2,
-			},
-		},
-	}}
+	t.Parallel()
 
-	report := AnalyzePnL(statements, "20260101", "20260131")
+	stmt := newStatement()
+	stmt.Trades = []flex.Trade{
+		newTrade("XYZ", "2025-12-15", "2025-12-15;09:30:00", 10, -1000, -1),
+		newTrade("XYZ", "2026-01-10", "2026-01-10;09:30:00", -4, 480, -1),
+		newTrade("XYZ", "2026-02-20", "2026-02-20;09:30:00", -6, 660, -1.2),
+	}
+	statements := []flex.FlexStatement{stmt}
+
+	report := analysis.AnalyzePnL(statements, "20260101", "20260131")
 
 	assertFloat(t, report.TotalPnL, 78.6)
 	if report.TotalTrades != 1 {
@@ -55,27 +36,18 @@ func TestAnalyzePnLCarriesFIFOAcrossPeriodBoundary(t *testing.T) {
 }
 
 func TestAnalyzePnLRecordsShortBookTradeExpiryOnExpiryDate(t *testing.T) {
-	statements := []flex.FlexStatement{{
-		Trades: []flex.Trade{
-			{
-				Symbol:     "OPT",
-				TradeDate:  "2026-01-05",
-				DateTime:   "2026-01-05;09:30:00",
-				Quantity:   -1,
-				Proceeds:   100,
-				Commission: -0.5,
-			},
-			{
-				Symbol:          "OPT",
-				TradeDate:       "2026-02-20",
-				DateTime:        "2026-02-20;16:00:00",
-				Quantity:        1,
-				TransactionType: "BookTrade",
-			},
-		},
-	}}
+	t.Parallel()
 
-	report := AnalyzePnL(statements, "20260201", "20260228")
+	expiry := newTrade("OPT", "2026-02-20", "2026-02-20;16:00:00", 1, 0, 0)
+	expiry.TransactionType = "BookTrade"
+	stmt := newStatement()
+	stmt.Trades = []flex.Trade{
+		newTrade("OPT", "2026-01-05", "2026-01-05;09:30:00", -1, 100, -0.5),
+		expiry,
+	}
+	statements := []flex.FlexStatement{stmt}
+
+	report := analysis.AnalyzePnL(statements, "20260201", "20260228")
 
 	assertFloat(t, report.TotalPnL, 99.5)
 	if report.TotalTrades != 1 {
@@ -83,12 +55,5 @@ func TestAnalyzePnLRecordsShortBookTradeExpiryOnExpiryDate(t *testing.T) {
 	}
 	if len(report.ByMonth) != 1 || report.ByMonth[0].Period != "202602" {
 		t.Fatalf("ByMonth = %#v, want one 202602 row", report.ByMonth)
-	}
-}
-
-func assertFloat(t *testing.T, got, want float64) {
-	t.Helper()
-	if math.Abs(got-want) > 1e-9 {
-		t.Fatalf("got %.10f, want %.10f", got, want)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,8 @@ import (
 )
 
 func TestBuildHistoryWindowsUsesComplete365DayWindowsEndingYesterday(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC)
 
 	windows := buildHistoryWindows(now, 3)
@@ -31,19 +34,26 @@ func TestBuildHistoryWindowsUsesComplete365DayWindowsEndingYesterday(t *testing.
 }
 
 func TestFetchQueryHistoryStopsOnStatementUnavailable(t *testing.T) {
+	t.Parallel()
+
+	stmt := newStatement()
+	stmt.AccountID = "U123"
+	stmt.Trades = []flex.Trade{newTrade("SCHD", "", "", 0, 0)}
 	client := &fakeRangeFetcher{
 		responses: []fakeRangeResponse{
 			{
 				resp: &flex.FlexQueryResponse{
-					FlexStatements: []flex.FlexStatement{{
-						AccountID: "U123",
-						Trades:    []flex.Trade{{Symbol: "SCHD"}},
-					}},
+					XMLName:        xml.Name{Space: "", Local: ""},
+					QueryName:      "",
+					Type:           "",
+					FlexStatements: []flex.FlexStatement{stmt},
 				},
 				rawXML: []byte("<FlexQueryResponse/>"),
+				err:    nil,
 			},
-			{err: &flex.APIError{Code: 1003, Message: "Statement is not available"}},
+			{resp: nil, rawXML: nil, err: &flex.APIError{Code: 1003, Message: "Statement is not available"}},
 		},
+		calls: nil,
 	}
 	dataDir := t.TempDir()
 
@@ -63,8 +73,8 @@ func TestFetchQueryHistoryStopsOnStatementUnavailable(t *testing.T) {
 	if client.calls[0].from == "" || client.calls[0].to == "" {
 		t.Fatalf("first call should include date range: %#v", client.calls[0])
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, files[0].Filename)); err != nil {
-		t.Fatalf("saved XML file missing: %v", err)
+	if _, statErr := os.Stat(filepath.Join(dataDir, files[0].Filename)); statErr != nil {
+		t.Fatalf("saved XML file missing: %v", statErr)
 	}
 	if len(logs) == 0 || logs[len(logs)-1] == "" {
 		t.Fatalf("logs should include stop message: %#v", logs)

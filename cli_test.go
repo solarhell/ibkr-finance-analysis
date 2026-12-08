@@ -9,6 +9,8 @@ import (
 )
 
 func TestRunCLIHelpReturnsJSON(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := runCLI([]string{"--pretty", "help"}, &stdout, &stderr)
@@ -29,6 +31,8 @@ func TestRunCLIHelpReturnsJSON(t *testing.T) {
 }
 
 func TestRunCLIMissingCommandReturnsUsageJSON(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := runCLI(nil, &stdout, &stderr)
@@ -49,6 +53,8 @@ func TestRunCLIMissingCommandReturnsUsageJSON(t *testing.T) {
 }
 
 func TestRunCLIRejectsUnexpectedArgs(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := runCLI([]string{"summary", "--wat"}, &stdout, &stderr)
@@ -69,6 +75,8 @@ func TestRunCLIRejectsUnexpectedArgs(t *testing.T) {
 }
 
 func TestRunCLIAcceptsPrettyAfterCommand(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := runCLI([]string{"help", "--pretty"}, &stdout, &stderr)
@@ -85,27 +93,15 @@ func TestRunCLIAcceptsPrettyAfterCommand(t *testing.T) {
 }
 
 func TestRunPnLCommandPeriodYTD(t *testing.T) {
-	statements := []flex.FlexStatement{{
-		ToDate: "2026-05-25",
-		Trades: []flex.Trade{
-			{
-				Symbol:     "ABC",
-				TradeDate:  "2026-01-10",
-				DateTime:   "2026-01-10;09:30:00",
-				Quantity:   1,
-				Proceeds:   -10,
-				Commission: 0,
-			},
-			{
-				Symbol:     "ABC",
-				TradeDate:  "2026-02-10",
-				DateTime:   "2026-02-10;09:30:00",
-				Quantity:   -1,
-				Proceeds:   12,
-				Commission: 0,
-			},
-		},
-	}}
+	t.Parallel()
+
+	stmt := newStatement()
+	stmt.ToDate = "2026-05-25"
+	stmt.Trades = []flex.Trade{
+		newTrade("ABC", "2026-01-10", "2026-01-10;09:30:00", 1, -10),
+		newTrade("ABC", "2026-02-10", "2026-02-10;09:30:00", -1, 12),
+	}
+	statements := []flex.FlexStatement{stmt}
 
 	result, err := runPnLCommand([]string{"--period", "ytd"}, statements)
 	if err != nil {

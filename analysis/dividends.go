@@ -24,21 +24,23 @@ type DividendReport struct {
 
 func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *DividendReport {
 	symbolMap := make(map[string]*SymbolDividend)
+	symbolEntry := func(sym string) *SymbolDividend {
+		sd, ok := symbolMap[sym]
+		if !ok {
+			sd = &SymbolDividend{Symbol: sym, Gross: 0, Withholding: 0, Net: 0, Transactions: 0}
+			symbolMap[sym] = sd
+		}
+		return sd
+	}
 
 	var totalGross, totalWithhold float64
 	var totalCount int
 
 	for _, stmt := range statements {
-		hasDetailRows := false
-		for _, ct := range stmt.CashTransactions {
-			if ct.LevelOfDetail == "DETAIL" {
-				hasDetailRows = true
-				break
-			}
-		}
+		hasDetail := hasDetailRows(stmt.CashTransactions)
 
 		for _, ct := range stmt.CashTransactions {
-			if hasDetailRows && ct.LevelOfDetail == "SUMMARY" {
+			if hasDetail && ct.LevelOfDetail == "SUMMARY" {
 				continue
 			}
 			if !inDateRange(normalizeDate(ct.TradeDate), from, to) {
@@ -49,27 +51,19 @@ func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *Dividen
 			case "Dividends", "Payment In Lieu Of Dividends":
 				totalGross += ct.Amount
 				totalCount++
-				sd, ok := symbolMap[ct.Symbol]
-				if !ok {
-					sd = &SymbolDividend{Symbol: ct.Symbol}
-					symbolMap[ct.Symbol] = sd
-				}
+				sd := symbolEntry(ct.Symbol)
 				sd.Gross += ct.Amount
 				sd.Transactions++
 
 			case "Withholding Tax":
 				totalWithhold += ct.Amount // 通常为负数
-				sd, ok := symbolMap[ct.Symbol]
-				if !ok {
-					sd = &SymbolDividend{Symbol: ct.Symbol}
-					symbolMap[ct.Symbol] = sd
-				}
-				sd.Withholding += ct.Amount
+				symbolEntry(ct.Symbol).Withholding += ct.Amount
 			}
 		}
 	}
 
 	report := &DividendReport{
+		BySymbol:      nil,
 		TotalGross:    totalGross,
 		TotalWithhold: totalWithhold,
 		TotalNet:      totalGross + totalWithhold, // withholding 为负数
@@ -85,4 +79,14 @@ func AnalyzeDividends(statements []flex.FlexStatement, from, to string) *Dividen
 	})
 
 	return report
+}
+
+// hasDetailRows 判断现金流水是否包含 DETAIL 明细行；有明细时应忽略 SUMMARY 汇总行，避免重复计算。
+func hasDetailRows(cashTransactions []flex.CashTransaction) bool {
+	for _, ct := range cashTransactions {
+		if ct.LevelOfDetail == "DETAIL" {
+			return true
+		}
+	}
+	return false
 }

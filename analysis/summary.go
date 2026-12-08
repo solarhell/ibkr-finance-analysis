@@ -34,7 +34,21 @@ type SummaryReport struct {
 }
 
 func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryReport {
-	report := &SummaryReport{}
+	report := &SummaryReport{
+		Positions:           nil,
+		TotalValue:          0,
+		TotalUnrealPnL:      0,
+		TotalRealPnL:        0,
+		TotalDivNet:         0,
+		TotalDivTaxRefund:   0,
+		TotalWithholdingTax: 0,
+		TotalTaxReceivables: 0,
+		TotalCommission:     0,
+		CashBalance:         0,
+		TotalDeposits:       0,
+		TotalWithdrawals:    0,
+		AccountValue:        0,
+	}
 
 	// 用 FIFO 推算持仓成本价（当 OpenPosition 里的 costBasisPrice 为 0 时）
 	costBySymbol := computeCostBasisFromTrades(statements)
@@ -46,29 +60,10 @@ func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryRe
 			continue
 		}
 		for _, op := range stmt.OpenPositions {
-			costBasis := op.CostBasis
-			if costBasis == 0 {
-				if totalCost, ok := costBySymbol[op.Symbol]; ok && op.Position > 0 {
-					costBasis = totalCost / op.Position
-				}
-			}
-			unrealPnL := op.FifoPnlUnrealized
-			if unrealPnL == 0 && costBasis > 0 {
-				unrealPnL = op.PositionValue - costBasis*op.Position
-			}
-			ps := PositionSummary{
-				Symbol:        op.Symbol,
-				Category:      op.AssetCategory,
-				Currency:      op.Currency,
-				Position:      op.Position,
-				MarkPrice:     op.MarkPrice,
-				CostBasis:     costBasis,
-				PositionValue: op.PositionValue,
-				UnrealizedPnL: unrealPnL,
-			}
+			ps := summarizePosition(op, costBySymbol)
 			report.Positions = append(report.Positions, ps)
 			report.TotalValue += op.PositionValue
-			report.TotalUnrealPnL += unrealPnL
+			report.TotalUnrealPnL += ps.UnrealizedPnL
 		}
 	}
 
@@ -79,14 +74,15 @@ func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryRe
 	// 从 CashReport 获取期间数据（BASE_SUMMARY 行）
 	for _, stmt := range statements {
 		for _, cr := range stmt.CashReport {
-			if cr.Currency == "BASE_SUMMARY" {
-				report.TotalCommission += cr.Commissions
-				report.TotalDivNet += cr.Dividends + cr.WithholdingTax
-				report.TotalDeposits += cr.Deposits
-				report.TotalWithdrawals += cr.Withdrawals
-				if stmt.ToDate == latestToDate {
-					report.CashBalance = cr.EndingCash
-				}
+			if cr.Currency != "BASE_SUMMARY" {
+				continue
+			}
+			report.TotalCommission += cr.Commissions
+			report.TotalDivNet += cr.Dividends + cr.WithholdingTax
+			report.TotalDeposits += cr.Deposits
+			report.TotalWithdrawals += cr.Withdrawals
+			if stmt.ToDate == latestToDate {
+				report.CashBalance = cr.EndingCash
 			}
 		}
 	}
@@ -102,6 +98,30 @@ func AnalyzeSummary(statements []flex.FlexStatement, from, to string) *SummaryRe
 	report.AccountValue = report.TotalValue + report.CashBalance
 
 	return report
+}
+
+// summarizePosition 生成持仓概览行；报表未给出成本价或未实现盈亏时，用 FIFO 推算的成本补齐。
+func summarizePosition(op flex.OpenPosition, costBySymbol map[string]float64) PositionSummary {
+	costBasis := op.CostBasis
+	if costBasis == 0 {
+		if totalCost, ok := costBySymbol[op.Symbol]; ok && op.Position > 0 {
+			costBasis = totalCost / op.Position
+		}
+	}
+	unrealPnL := op.FifoPnlUnrealized
+	if unrealPnL == 0 && costBasis > 0 {
+		unrealPnL = op.PositionValue - costBasis*op.Position
+	}
+	return PositionSummary{
+		Symbol:        op.Symbol,
+		Category:      op.AssetCategory,
+		Currency:      op.Currency,
+		Position:      op.Position,
+		MarkPrice:     op.MarkPrice,
+		CostBasis:     costBasis,
+		PositionValue: op.PositionValue,
+		UnrealizedPnL: unrealPnL,
+	}
 }
 
 func latestStatementToDate(statements []flex.FlexStatement) string {

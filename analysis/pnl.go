@@ -45,6 +45,92 @@ type fifoLot struct {
 	isShort  bool
 }
 
+// sortTradesByTime 返回按成交时间升序排列的交易副本。
+func sortTradesByTime(trades []flex.Trade) []flex.Trade {
+	sorted := make([]flex.Trade, len(trades))
+	copy(sorted, trades)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].DateTime < sorted[j].DateTime
+	})
+	return sorted
+}
+
+// fifoBook 按标的记录仍持有的 FIFO 批次。
+type fifoBook map[string][]fifoLot
+
+// apply 把一笔交易计入持仓批次，返回这笔交易平仓产生的已实现盈亏。
+//
+// BookTrade（到期、行权等）按数量绝对值平掉任意方向的批次；
+// 买入先平空头批次，卖出先平多头批次，剩余数量开新批次。
+func (b fifoBook) apply(t flex.Trade) float64 {
+	sym := t.Symbol
+	qty := t.Quantity
+	netCash := t.Proceeds + t.Commission
+
+	switch {
+	case t.TransactionType == "BookTrade":
+		_, realized := b.close(sym, math.Abs(qty), anyLot, func(realized float64, l fifoLot, match float64) float64 {
+			if l.isShort {
+				return realized + match*l.unitCost
+			}
+			return realized - match*l.unitCost
+		})
+		return realized
+	case qty > 0:
+		costToClosePerUnit := (-netCash) / qty
+		remaining, realized := b.close(sym, qty, isShortLot, func(realized float64, l fifoLot, match float64) float64 {
+			return realized + (match*l.unitCost - match*costToClosePerUnit)
+		})
+		if remaining > 1e-9 {
+			unitCost := (-netCash) / qty
+			b[sym] = append(b[sym], fifoLot{qty: remaining, unitCost: unitCost, isShort: false})
+		}
+		return realized
+	case qty < 0:
+		sellQty := -qty
+		proceedsPerUnit := netCash / sellQty
+		remaining, realized := b.close(sym, sellQty, isLongLot, func(realized float64, l fifoLot, match float64) float64 {
+			return realized + (match*proceedsPerUnit - match*l.unitCost)
+		})
+		if remaining > 1e-9 {
+			unitPremium := netCash / sellQty
+			b[sym] = append(b[sym], fifoLot{qty: remaining, unitCost: unitPremium, isShort: true})
+		}
+		return realized
+	default:
+		return 0
+	}
+}
+
+// close 按 FIFO 用 qty 数量依次平掉 sym 头部满足 canMatch 的批次，
+// 每次匹配用 realize 把该次已实现盈亏累加到 realized。返回未匹配的剩余数量与累计已实现盈亏。
+func (b fifoBook) close(
+	sym string,
+	qty float64,
+	canMatch func(fifoLot) bool,
+	realize func(realized float64, l fifoLot, match float64) float64,
+) (float64, float64) {
+	remaining := qty
+	var realized float64
+	for remaining > 1e-9 && len(b[sym]) > 0 && canMatch(b[sym][0]) {
+		l := &b[sym][0]
+		match := math.Min(l.qty, remaining)
+		realized = realize(realized, *l, match)
+		l.qty -= match
+		remaining -= match
+		if l.qty < 1e-9 {
+			b[sym] = b[sym][1:]
+		}
+	}
+	return remaining, realized
+}
+
+func anyLot(fifoLot) bool { return true }
+
+func isShortLot(l fifoLot) bool { return l.isShort }
+
+func isLongLot(l fifoLot) bool { return !l.isShort }
+
 // computeCostBasisFromTrades 返回每个标的当前持仓的 FIFO 总成本（仍持有的批次）
 func computeCostBasisFromTrades(statements []flex.FlexStatement) map[string]float64 {
 	var allTrades []flex.Trade
@@ -52,63 +138,9 @@ func computeCostBasisFromTrades(statements []flex.FlexStatement) map[string]floa
 		allTrades = append(allTrades, stmt.Trades...)
 	}
 
-	sorted := make([]flex.Trade, len(allTrades))
-	copy(sorted, allTrades)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].DateTime < sorted[j].DateTime
-	})
-
-	openLots := make(map[string][]fifoLot)
-
-	for _, t := range sorted {
-		sym := t.Symbol
-		qty := t.Quantity
-		netCash := t.Proceeds + t.Commission
-
-		if t.TransactionType == "BookTrade" {
-			closeQty := math.Abs(qty)
-			remaining := closeQty
-			for remaining > 1e-9 && len(openLots[sym]) > 0 {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-		} else if qty > 0 {
-			remaining := qty
-			for remaining > 1e-9 && len(openLots[sym]) > 0 && openLots[sym][0].isShort {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-			if remaining > 1e-9 {
-				unitCost := (-netCash) / qty
-				openLots[sym] = append(openLots[sym], fifoLot{remaining, unitCost, false})
-			}
-		} else if qty < 0 {
-			sellQty := -qty
-			remaining := sellQty
-			for remaining > 1e-9 && len(openLots[sym]) > 0 && !openLots[sym][0].isShort {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-			if remaining > 1e-9 {
-				unitPremium := netCash / sellQty
-				openLots[sym] = append(openLots[sym], fifoLot{remaining, unitPremium, true})
-			}
-		}
+	openLots := make(fifoBook)
+	for _, t := range sortTradesByTime(allTrades) {
+		openLots.apply(t)
 	}
 
 	result := make(map[string]float64)
@@ -126,6 +158,39 @@ func computeCostBasisFromTrades(statements []flex.FlexStatement) map[string]floa
 	return result
 }
 
+// pnlAccumulator 按标的、按月份累计盈亏。
+type pnlAccumulator struct {
+	bySymbol map[string]*SymbolPnL
+	byMonth  map[string]*PeriodPnL
+}
+
+func (a pnlAccumulator) symbol(sym string) *SymbolPnL {
+	sp, ok := a.bySymbol[sym]
+	if !ok {
+		sp = &SymbolPnL{Symbol: sym, RealizedPnL: 0, Trades: 0, Wins: 0, Commission: 0}
+		a.bySymbol[sym] = sp
+	}
+	return sp
+}
+
+func (a pnlAccumulator) month(month string) *PeriodPnL {
+	mp, ok := a.byMonth[month]
+	if !ok {
+		mp = &PeriodPnL{Period: month, RealizedPnL: 0, Trades: 0, Commission: 0}
+		a.byMonth[month] = mp
+	}
+	return mp
+}
+
+// monthOf 返回日期（YYYYMMDD 或 YYYY-MM-DD）所在月份 YYYYMM，日期过短时返回空串。
+func monthOf(date string) string {
+	nd := normalizeDate(date)
+	if len(nd) >= 6 {
+		return nd[:6]
+	}
+	return ""
+}
+
 func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 	// FIFO 状态需要完整历史来承接跨周期持仓，但盈亏只归属到筛选范围内的平仓交易日期。
 	var allTrades []flex.Trade
@@ -133,8 +198,10 @@ func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 		allTrades = append(allTrades, stmt.Trades...)
 	}
 
-	symbolMap := make(map[string]*SymbolPnL)
-	monthMap := make(map[string]*PeriodPnL)
+	acc := pnlAccumulator{
+		bySymbol: make(map[string]*SymbolPnL),
+		byMonth:  make(map[string]*PeriodPnL),
+	}
 
 	var totalComm float64
 	for _, t := range allTrades {
@@ -142,26 +209,8 @@ func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 			continue
 		}
 		totalComm += t.Commission
-
-		sp, ok := symbolMap[t.Symbol]
-		if !ok {
-			sp = &SymbolPnL{Symbol: t.Symbol}
-			symbolMap[t.Symbol] = sp
-		}
-		sp.Commission += t.Commission
-
-		nd := normalizeDate(t.TradeDate)
-		month := ""
-		if len(nd) >= 6 {
-			month = nd[:6]
-		}
-		mp, ok := monthMap[month]
-		if !ok {
-			mp = &PeriodPnL{Period: month}
-			monthMap[month] = mp
-		}
-		mp.Commission += t.Commission
-
+		acc.symbol(t.Symbol).Commission += t.Commission
+		acc.month(monthOf(t.TradeDate)).Commission += t.Commission
 	}
 
 	var totalPnL float64
@@ -172,11 +221,7 @@ func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 			continue
 		}
 
-		sp, ok := symbolMap[event.symbol]
-		if !ok {
-			sp = &SymbolPnL{Symbol: event.symbol}
-			symbolMap[event.symbol] = sp
-		}
+		sp := acc.symbol(event.symbol)
 		sp.RealizedPnL += event.amount
 		sp.Trades++
 		if event.amount > 0 {
@@ -186,32 +231,31 @@ func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 		totalTrades++
 		totalPnL += event.amount
 
-		mp, ok := monthMap[event.month]
-		if !ok {
-			mp = &PeriodPnL{Period: event.month}
-			monthMap[event.month] = mp
-		}
+		mp := acc.month(event.month)
 		mp.RealizedPnL += event.amount
 		mp.Trades++
 	}
 
 	report := &PnLReport{
+		BySymbol:    nil,
+		ByMonth:     nil,
 		TotalPnL:    totalPnL,
 		TotalTrades: totalTrades,
+		WinRate:     0,
 		TotalComm:   totalComm,
 	}
 	if totalTrades > 0 {
 		report.WinRate = float64(totalWins) / float64(totalTrades) * 100
 	}
 
-	for _, sp := range symbolMap {
+	for _, sp := range acc.bySymbol {
 		report.BySymbol = append(report.BySymbol, *sp)
 	}
 	sort.Slice(report.BySymbol, func(i, j int) bool {
 		return report.BySymbol[i].RealizedPnL > report.BySymbol[j].RealizedPnL
 	})
 
-	for _, mp := range monthMap {
+	for _, mp := range acc.byMonth {
 		report.ByMonth = append(report.ByMonth, *mp)
 	}
 	sort.Slice(report.ByMonth, func(i, j int) bool {
@@ -222,104 +266,19 @@ func AnalyzePnL(statements []flex.FlexStatement, from, to string) *PnLReport {
 }
 
 func computeRealizedPnLEvents(trades []flex.Trade) []realizedPnLEvent {
-	sorted := make([]flex.Trade, len(trades))
-	copy(sorted, trades)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].DateTime < sorted[j].DateTime
-	})
-
-	openLots := make(map[string][]fifoLot)
+	openLots := make(fifoBook)
 	var events []realizedPnLEvent
 
-	addEvent := func(t flex.Trade, amount float64) {
-		date := normalizeDate(t.TradeDate)
-		month := ""
-		if len(date) >= 6 {
-			month = date[:6]
-		}
-		events = append(events, realizedPnLEvent{
-			symbol: t.Symbol,
-			date:   date,
-			month:  month,
-			amount: amount,
-		})
-	}
-
-	for _, t := range sorted {
-		sym := t.Symbol
-		qty := t.Quantity
-		netCash := t.Proceeds + t.Commission
-
-		if t.TransactionType == "BookTrade" {
-			closeQty := math.Abs(qty)
-			remaining := closeQty
-			var realized float64
-			for remaining > 1e-9 && len(openLots[sym]) > 0 {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				if l.isShort {
-					realized += match * l.unitCost
-				} else {
-					realized -= match * l.unitCost
-				}
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-			if math.Abs(realized) > 1e-9 {
-				addEvent(t, realized)
-			}
-			continue
-		}
-
-		if qty > 0 {
-			remaining := qty
-			var realized float64
-			for remaining > 1e-9 && len(openLots[sym]) > 0 && openLots[sym][0].isShort {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				costToClosePerUnit := (-netCash) / qty
-				realized += match*l.unitCost - match*costToClosePerUnit
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-			if math.Abs(realized) > 1e-9 {
-				addEvent(t, realized)
-			}
-			if remaining > 1e-9 {
-				unitCost := (-netCash) / qty
-				openLots[sym] = append(openLots[sym], fifoLot{remaining, unitCost, false})
-			}
-			continue
-		}
-
-		if qty < 0 {
-			sellQty := -qty
-			remaining := sellQty
-			var realized float64
-			for remaining > 1e-9 && len(openLots[sym]) > 0 && !openLots[sym][0].isShort {
-				l := &openLots[sym][0]
-				match := math.Min(l.qty, remaining)
-				proceedsPerUnit := netCash / sellQty
-				realized += match*proceedsPerUnit - match*l.unitCost
-				l.qty -= match
-				remaining -= match
-				if l.qty < 1e-9 {
-					openLots[sym] = openLots[sym][1:]
-				}
-			}
-			if math.Abs(realized) > 1e-9 {
-				addEvent(t, realized)
-			}
-			if remaining > 1e-9 {
-				unitPremium := netCash / sellQty
-				openLots[sym] = append(openLots[sym], fifoLot{remaining, unitPremium, true})
-			}
+	for _, t := range sortTradesByTime(trades) {
+		realized := openLots.apply(t)
+		if math.Abs(realized) > 1e-9 {
+			date := normalizeDate(t.TradeDate)
+			events = append(events, realizedPnLEvent{
+				symbol: t.Symbol,
+				date:   date,
+				month:  monthOf(date),
+				amount: realized,
+			})
 		}
 	}
 

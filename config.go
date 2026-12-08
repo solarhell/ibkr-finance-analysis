@@ -24,13 +24,13 @@ func LoadConfig() (*Config, error) {
 	}
 
 	k := koanf.New(".")
-	if err := k.Load(file.Provider(configPath), toml.Parser()); err != nil {
-		return nil, fmt.Errorf("读取配置文件失败: %w", err)
+	if loadErr := k.Load(file.Provider(configPath), toml.Parser()); loadErr != nil {
+		return nil, fmt.Errorf("读取配置文件失败: %w", loadErr)
 	}
 
 	var cfg Config
-	if err := k.Unmarshal("", &cfg); err != nil {
-		return nil, fmt.Errorf("解析配置失败: %w", err)
+	if unmarshalErr := k.Unmarshal("", &cfg); unmarshalErr != nil {
+		return nil, fmt.Errorf("解析配置失败: %w", unmarshalErr)
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir = "./data"
@@ -46,8 +46,8 @@ func LoadConfig() (*Config, error) {
 	// 确保数据目录存在
 	absDir, _ := filepath.Abs(cfg.DataDir)
 	cfg.DataDir = absDir
-	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
-		return nil, fmt.Errorf("创建数据目录失败: %w", err)
+	if mkdirErr := os.MkdirAll(cfg.DataDir, 0o750); mkdirErr != nil {
+		return nil, fmt.Errorf("创建数据目录失败: %w", mkdirErr)
 	}
 
 	return &cfg, nil
