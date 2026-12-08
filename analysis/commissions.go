@@ -39,7 +39,7 @@ func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *Commi
 
 			sc, ok := symbolMap[t.Symbol]
 			if !ok {
-				sc = &SymbolCommission{Symbol: t.Symbol, Category: t.AssetCategory}
+				sc = &SymbolCommission{Symbol: t.Symbol, Category: t.AssetCategory, Commission: 0, Trades: 0}
 				symbolMap[t.Symbol] = sc
 			}
 			sc.Commission += t.Commission
@@ -48,6 +48,7 @@ func AnalyzeCommissions(statements []flex.FlexStatement, from, to string) *Commi
 	}
 
 	report := &CommissionReport{
+		BySymbol:    nil,
 		ByCategory:  catMap,
 		TotalComm:   totalComm,
 		TotalTrades: totalTrades,

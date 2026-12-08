@@ -1,75 +1,62 @@
-package analysis
+package analysis_test
 
 import (
 	"testing"
 
+	"github.com/solarhell/ibkr-finance-analysis/analysis"
 	"github.com/solarhell/ibkr-finance-analysis/flex"
 )
 
 func TestAnalyzeDividendTaxRefundsUsesPostedCashFlows(t *testing.T) {
-	statements := []flex.FlexStatement{{
-		CashReport: []flex.CashReportCurrency{{
-			Currency:       "BASE_SUMMARY",
-			WithholdingTax: -10,
-			TaxReceivables: 2.5,
-			TransactionTax: -0.4,
-			SalesTax:       -0.2,
-		}},
-		StatementOfFunds: []flex.StatementOfFundsLine{
-			{
-				Symbol:              "SCHD",
-				Currency:            "USD",
-				SettleDate:          "2026-01-20",
-				ActivityCode:        "TAX_RECLAIM",
-				ActivityDescription: "Dividend tax reclaim paid",
-				Amount:              4.5,
-				TransactionID:       "sof-refund",
-			},
-			{
-				Symbol:              "SCHD",
-				Currency:            "USD",
-				SettleDate:          "2026-01-21",
-				ActivityCode:        "WITHHOLDING_TAX",
-				ActivityDescription: "Dividend withholding tax",
-				Amount:              -2,
-				TransactionID:       "sof-withholding",
-			},
-		},
-		CashTransactions: []flex.CashTransaction{
-			{
-				Symbol:        "SCHD",
-				Currency:      "USD",
-				Amount:        999,
-				Type:          "Withholding Tax Refund",
-				TradeDate:     "2026-01-10",
-				Description:   "summary row should be ignored when detail exists",
-				LevelOfDetail: "SUMMARY",
-				TransactionID: "summary-refund",
-			},
-			{
-				Symbol:        "SCHD",
-				Currency:      "USD",
-				Amount:        3,
-				Type:          "Withholding Tax Refund",
-				TradeDate:     "2026-01-10",
-				Description:   "posted refund",
-				LevelOfDetail: "DETAIL",
-				TransactionID: "cash-refund",
-			},
-			{
-				Symbol:        "SCHD",
-				Currency:      "USD",
-				Amount:        -1,
-				Type:          "Withholding Tax",
-				TradeDate:     "2026-01-11",
-				Description:   "ordinary withholding should not be a refund",
-				LevelOfDetail: "DETAIL",
-				TransactionID: "cash-withholding",
-			},
-		},
-	}}
+	t.Parallel()
 
-	report := AnalyzeDividendTaxRefunds(statements, "20260101", "20260131")
+	baseSummary := newCashReportCurrency()
+	baseSummary.Currency = "BASE_SUMMARY"
+	baseSummary.WithholdingTax = -10
+	baseSummary.TaxReceivables = 2.5
+	baseSummary.TransactionTax = -0.4
+	baseSummary.SalesTax = -0.2
+
+	fundsLine := func(settleDate, code, description string, amount float64, transactionID string) flex.StatementOfFundsLine {
+		line := newStatementOfFundsLine()
+		line.Symbol = "SCHD"
+		line.Currency = "USD"
+		line.SettleDate = settleDate
+		line.ActivityCode = code
+		line.ActivityDescription = description
+		line.Amount = amount
+		line.TransactionID = transactionID
+		return line
+	}
+	cashTransaction := func(amount float64, typ, tradeDate, description, level, transactionID string) flex.CashTransaction {
+		ct := newCashTransaction()
+		ct.Symbol = "SCHD"
+		ct.Currency = "USD"
+		ct.Amount = amount
+		ct.Type = typ
+		ct.TradeDate = tradeDate
+		ct.Description = description
+		ct.LevelOfDetail = level
+		ct.TransactionID = transactionID
+		return ct
+	}
+
+	stmt := newStatement()
+	stmt.CashReport = []flex.CashReportCurrency{baseSummary}
+	stmt.StatementOfFunds = []flex.StatementOfFundsLine{
+		fundsLine("2026-01-20", "TAX_RECLAIM", "Dividend tax reclaim paid", 4.5, "sof-refund"),
+		fundsLine("2026-01-21", "WITHHOLDING_TAX", "Dividend withholding tax", -2, "sof-withholding"),
+	}
+	stmt.CashTransactions = []flex.CashTransaction{
+		cashTransaction(999, "Withholding Tax Refund", "2026-01-10",
+			"summary row should be ignored when detail exists", "SUMMARY", "summary-refund"),
+		cashTransaction(3, "Withholding Tax Refund", "2026-01-10", "posted refund", "DETAIL", "cash-refund"),
+		cashTransaction(-1, "Withholding Tax", "2026-01-11",
+			"ordinary withholding should not be a refund", "DETAIL", "cash-withholding"),
+	}
+	statements := []flex.FlexStatement{stmt}
+
+	report := analysis.AnalyzeDividendTaxRefunds(statements, "20260101", "20260131")
 
 	assertFloat(t, report.TotalRefund, 7.5)
 	assertFloat(t, report.TotalWithholdingTax, -10)

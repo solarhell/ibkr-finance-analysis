@@ -47,26 +47,44 @@ func main() {
 }
 
 func loadLatestData(cfg *Config) ([]flex.FlexStatement, error) {
-	var allStatements []flex.FlexStatement
 	manifest, err := loadSnapshotManifest(cfg.DataDir)
 	if err == nil && len(manifest.Files) > 0 {
-		sort.Slice(manifest.Files, func(i, j int) bool {
-			if manifest.Files[i].Query == manifest.Files[j].Query {
-				return manifest.Files[i].ToDate > manifest.Files[j].ToDate
-			}
-			return manifest.Files[i].Query < manifest.Files[j].Query
-		})
-		for _, f := range manifest.Files {
-			path := filepath.Join(cfg.DataDir, f.Filename)
-			statements, err := loadStatementsFile(path)
-			if err != nil {
-				return nil, err
-			}
-			allStatements = append(allStatements, statements...)
-		}
-		return allStatements, nil
+		return loadManifestStatements(cfg.DataDir, manifest)
 	}
 
+	allStatements, err := loadLatestQueryFiles(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if len(allStatements) == 0 {
+		return nil, fmt.Errorf("无可用数据，请先执行 sync")
+	}
+	return allStatements, nil
+}
+
+// loadManifestStatements 按快照索引读取全部报表文件。
+func loadManifestStatements(dataDir string, manifest *snapshotManifest) ([]flex.FlexStatement, error) {
+	var allStatements []flex.FlexStatement
+	sort.Slice(manifest.Files, func(i, j int) bool {
+		if manifest.Files[i].Query == manifest.Files[j].Query {
+			return manifest.Files[i].ToDate > manifest.Files[j].ToDate
+		}
+		return manifest.Files[i].Query < manifest.Files[j].Query
+	})
+	for _, f := range manifest.Files {
+		path := filepath.Join(dataDir, f.Filename)
+		statements, err := loadStatementsFile(path)
+		if err != nil {
+			return nil, err
+		}
+		allStatements = append(allStatements, statements...)
+	}
+	return allStatements, nil
+}
+
+// loadLatestQueryFiles 没有快照索引时，按查询名读取各自最新的报表文件。
+func loadLatestQueryFiles(cfg *Config) ([]flex.FlexStatement, error) {
+	var allStatements []flex.FlexStatement
 	for name := range cfg.Queries {
 		pattern := filepath.Join(cfg.DataDir, name+"_*.xml")
 		matches, err := filepath.Glob(pattern)
@@ -86,10 +104,6 @@ func loadLatestData(cfg *Config) ([]flex.FlexStatement, error) {
 			return nil, err
 		}
 		allStatements = append(allStatements, statements...)
-	}
-
-	if len(allStatements) == 0 {
-		return nil, fmt.Errorf("无可用数据，请先执行 sync")
 	}
 	return allStatements, nil
 }
@@ -149,8 +163,8 @@ func fetchQueryHistory(dataDir string, client flexRangeFetcher, name, qid, runID
 
 		filename := fmt.Sprintf("%s_%s_%s_%s.xml", name, from, to, runID)
 		path := filepath.Join(dataDir, filename)
-		if err := os.WriteFile(path, rawXML, 0644); err != nil {
-			return nil, nil, logs, fmt.Errorf("保存文件失败: %w", err)
+		if writeErr := os.WriteFile(path, rawXML, 0o600); writeErr != nil {
+			return nil, nil, logs, fmt.Errorf("保存文件失败: %w", writeErr)
 		}
 
 		stmtCount := len(resp.FlexStatements)
@@ -198,8 +212,8 @@ func loadSnapshotManifest(dataDir string) (*snapshotManifest, error) {
 		return nil, err
 	}
 	var manifest snapshotManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return nil, fmt.Errorf("解析 %s 失败: %w", path, err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		return nil, fmt.Errorf("解析 %s 失败: %w", path, unmarshalErr)
 	}
 	return &manifest, nil
 }
@@ -210,8 +224,8 @@ func saveSnapshotManifest(dataDir string, manifest snapshotManifest) error {
 	if err != nil {
 		return fmt.Errorf("生成快照索引失败: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
-		return fmt.Errorf("保存快照索引失败: %w", err)
+	if writeErr := os.WriteFile(path, data, 0o600); writeErr != nil {
+		return fmt.Errorf("保存快照索引失败: %w", writeErr)
 	}
 	return nil
 }
@@ -222,8 +236,8 @@ func loadStatementsFile(path string) ([]flex.FlexStatement, error) {
 		return nil, fmt.Errorf("读取 %s 失败: %w", path, err)
 	}
 	var resp flex.FlexQueryResponse
-	if err := xml.Unmarshal(data, &resp); err != nil {
-		return nil, fmt.Errorf("解析 %s 失败: %w", path, err)
+	if unmarshalErr := xml.Unmarshal(data, &resp); unmarshalErr != nil {
+		return nil, fmt.Errorf("解析 %s 失败: %w", path, unmarshalErr)
 	}
 	return resp.FlexStatements, nil
 }

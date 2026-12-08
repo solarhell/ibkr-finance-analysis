@@ -2,7 +2,7 @@ package flex
 
 import "encoding/xml"
 
-// SendRequest 响应
+// SendRequestResponse 是 SendRequest 的响应。
 type SendRequestResponse struct {
 	XMLName       xml.Name `xml:"FlexStatementResponse"`
 	Status        string   `xml:"Status"`
@@ -12,7 +12,9 @@ type SendRequestResponse struct {
 	ErrorMessage  string   `xml:"ErrorMessage"`
 }
 
-// GetStatement 响应（完整的 Flex Query 数据）
+// FlexQueryResponse 是 GetStatement 的响应（完整的 Flex Query 数据）。
+//
+//nolint:revive // 类型名与 IBKR Flex XML 根元素同名，且已被 main 包等调用方使用，改名会破坏对外 API
 type FlexQueryResponse struct {
 	XMLName        xml.Name        `xml:"FlexQueryResponse"`
 	QueryName      string          `xml:"queryName,attr"`
@@ -20,6 +22,9 @@ type FlexQueryResponse struct {
 	FlexStatements []FlexStatement `xml:"FlexStatements>FlexStatement"`
 }
 
+// FlexStatement 是单个账户在一个报表区间内的 Flex 数据。
+//
+//nolint:revive // 类型名与 IBKR Flex XML 元素同名，且已被 analysis 包等调用方使用，改名会破坏对外 API
 type FlexStatement struct {
 	AccountID     string `xml:"accountId,attr"`
 	FromDate      string `xml:"fromDate,attr"`
@@ -133,7 +138,7 @@ type Transfer struct {
 	TransactionID string  `xml:"transactionID,attr"`
 }
 
-// CashReport 中的货币明细行（区别于 CashTransaction）
+// CashReportCurrency 是 CashReport 中的货币明细行（区别于 CashTransaction）。
 type CashReportCurrency struct {
 	AccountID             string  `xml:"accountId,attr"`
 	Currency              string  `xml:"currency,attr"`

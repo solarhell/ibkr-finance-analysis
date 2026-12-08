@@ -32,74 +32,21 @@ type DividendTaxRefundReport struct {
 
 func AnalyzeDividendTaxRefunds(statements []flex.FlexStatement, from, to string) *DividendTaxRefundReport {
 	report := &DividendTaxRefundReport{
-		Entries: []DividendTaxRefundEntry{},
+		Entries:                 []DividendTaxRefundEntry{},
+		TotalRefund:             0,
+		TotalWithholdingTax:     0,
+		TotalTaxReceivables:     0,
+		TotalTransactionTax:     0,
+		TotalSalesTax:           0,
+		StatementFundsScanned:   0,
+		CashTransactionsScanned: 0,
 	}
 	seen := make(map[string]bool)
 
 	for _, stmt := range statements {
-		for _, cr := range stmt.CashReport {
-			if cr.Currency != "BASE_SUMMARY" {
-				continue
-			}
-			report.TotalWithholdingTax += cr.WithholdingTax
-			report.TotalTaxReceivables += cr.TaxReceivables
-			report.TotalTransactionTax += cr.TransactionTax
-			report.TotalSalesTax += cr.SalesTax
-		}
-
-		for _, line := range stmt.StatementOfFunds {
-			report.StatementFundsScanned++
-			date := normalizeDate(firstNonEmpty(line.SettleDate, line.Date, line.ReportDate))
-			if !inDateRange(date, from, to) {
-				continue
-			}
-			if !looksLikeDividendTaxRefund(line.ActivityCode, line.ActivityDescription, line.Description, line.Amount) {
-				continue
-			}
-			entry := DividendTaxRefundEntry{
-				Date:          date,
-				Symbol:        line.Symbol,
-				Source:        "StatementOfFunds",
-				Code:          line.ActivityCode,
-				Description:   firstNonEmpty(line.ActivityDescription, line.Description),
-				Currency:      line.Currency,
-				Amount:        line.Amount,
-				TransactionID: line.TransactionID,
-			}
-			addTaxRefundEntry(report, seen, entry)
-		}
-
-		hasDetailRows := false
-		for _, ct := range stmt.CashTransactions {
-			if ct.LevelOfDetail == "DETAIL" {
-				hasDetailRows = true
-				break
-			}
-		}
-		for _, ct := range stmt.CashTransactions {
-			report.CashTransactionsScanned++
-			if hasDetailRows && ct.LevelOfDetail == "SUMMARY" {
-				continue
-			}
-			date := normalizeDate(firstNonEmpty(ct.TradeDate, ct.ReportDate, ct.DateTime))
-			if !inDateRange(date, from, to) {
-				continue
-			}
-			if !looksLikeDividendTaxRefund(ct.Type, ct.Description, ct.Code, ct.Amount) {
-				continue
-			}
-			entry := DividendTaxRefundEntry{
-				Date:          date,
-				Symbol:        ct.Symbol,
-				Source:        "CashTransactions",
-				Code:          firstNonEmpty(ct.Type, ct.Code),
-				Description:   ct.Description,
-				Currency:      ct.Currency,
-				Amount:        ct.Amount,
-				TransactionID: ct.TransactionID,
-			}
-			addTaxRefundEntry(report, seen, entry)
-		}
+		addCashReportTaxes(report, stmt.CashReport)
+		addStatementOfFundsRefunds(report, seen, stmt.StatementOfFunds, from, to)
+		addCashTransactionRefunds(report, seen, stmt.CashTransactions, from, to)
 	}
 
 	sort.Slice(report.Entries, func(i, j int) bool {
@@ -110,6 +57,83 @@ func AnalyzeDividendTaxRefunds(statements []flex.FlexStatement, from, to string)
 	})
 
 	return report
+}
+
+// addCashReportTaxes 累计 CashReport 中 BASE_SUMMARY 行的各项税费。
+func addCashReportTaxes(report *DividendTaxRefundReport, cashReport []flex.CashReportCurrency) {
+	for _, cr := range cashReport {
+		if cr.Currency != "BASE_SUMMARY" {
+			continue
+		}
+		report.TotalWithholdingTax += cr.WithholdingTax
+		report.TotalTaxReceivables += cr.TaxReceivables
+		report.TotalTransactionTax += cr.TransactionTax
+		report.TotalSalesTax += cr.SalesTax
+	}
+}
+
+// addStatementOfFundsRefunds 从资金流水中挑出区间内的股息税退还。
+func addStatementOfFundsRefunds(
+	report *DividendTaxRefundReport,
+	seen map[string]bool,
+	lines []flex.StatementOfFundsLine,
+	from, to string,
+) {
+	for _, line := range lines {
+		report.StatementFundsScanned++
+		date := normalizeDate(firstNonEmpty(line.SettleDate, line.Date, line.ReportDate))
+		if !inDateRange(date, from, to) {
+			continue
+		}
+		if !looksLikeDividendTaxRefund(line.ActivityCode, line.ActivityDescription, line.Description, line.Amount) {
+			continue
+		}
+		entry := DividendTaxRefundEntry{
+			Date:          date,
+			Symbol:        line.Symbol,
+			Source:        "StatementOfFunds",
+			Code:          line.ActivityCode,
+			Description:   firstNonEmpty(line.ActivityDescription, line.Description),
+			Currency:      line.Currency,
+			Amount:        line.Amount,
+			TransactionID: line.TransactionID,
+		}
+		addTaxRefundEntry(report, seen, entry)
+	}
+}
+
+// addCashTransactionRefunds 从现金流水中挑出区间内的股息税退还；有 DETAIL 明细行时忽略 SUMMARY 行。
+func addCashTransactionRefunds(
+	report *DividendTaxRefundReport,
+	seen map[string]bool,
+	cashTransactions []flex.CashTransaction,
+	from, to string,
+) {
+	hasDetail := hasDetailRows(cashTransactions)
+	for _, ct := range cashTransactions {
+		report.CashTransactionsScanned++
+		if hasDetail && ct.LevelOfDetail == "SUMMARY" {
+			continue
+		}
+		date := normalizeDate(firstNonEmpty(ct.TradeDate, ct.ReportDate, ct.DateTime))
+		if !inDateRange(date, from, to) {
+			continue
+		}
+		if !looksLikeDividendTaxRefund(ct.Type, ct.Description, ct.Code, ct.Amount) {
+			continue
+		}
+		entry := DividendTaxRefundEntry{
+			Date:          date,
+			Symbol:        ct.Symbol,
+			Source:        "CashTransactions",
+			Code:          firstNonEmpty(ct.Type, ct.Code),
+			Description:   ct.Description,
+			Currency:      ct.Currency,
+			Amount:        ct.Amount,
+			TransactionID: ct.TransactionID,
+		}
+		addTaxRefundEntry(report, seen, entry)
+	}
 }
 
 func addTaxRefundEntry(report *DividendTaxRefundReport, seen map[string]bool, entry DividendTaxRefundEntry) {

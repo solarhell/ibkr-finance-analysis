@@ -36,104 +36,124 @@ type cliContext struct {
 
 func runCLI(args []string, stdout, stderr io.Writer) int {
 	_ = stderr
-	ctx := cliContext{stdout: stdout}
+	ctx := cliContext{pretty: false, stdout: stdout}
 	args, ctx.pretty = extractGlobalFlags(args)
 	if len(args) == 0 {
 		return ctx.writeError("", "", "", "USAGE", "missing command")
 	}
 
 	command := args[0]
-	commandArgs := args[1:]
-	var (
-		data       any
-		cfg        *Config
-		statements []flex.FlexStatement
-		warnings   []string
-		err        error
-	)
+	var state commandState
+	err := state.dispatch(command, args[1:])
 
-	switch command {
-	case "help", "-h", "--help":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			data = cliHelp()
-		}
-	case "sync":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, err = LoadConfig()
-			if err == nil {
-				data, warnings, err = runSyncCommand(cfg)
-			}
-		}
-	case "summary":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, statements, err = loadCLIData()
-			if err == nil {
-				data = analysis.AnalyzeSummary(statements, "", "")
-			}
-		}
-	case "pnl":
-		cfg, statements, err = loadCLIData()
-		if err == nil {
-			data, err = runPnLCommand(commandArgs, statements)
-		}
-	case "positions":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, statements, err = loadCLIData()
-			if err == nil {
-				data = analysis.AnalyzeSummary(statements, "", "").Positions
-			}
-		}
-	case "trades":
-		cfg, statements, err = loadCLIData()
-		if err == nil {
-			data, err = runTradesCommand(commandArgs, statements)
-		}
-	case "dividends":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, statements, err = loadCLIData()
-			if err == nil {
-				data = analysis.AnalyzeDividends(statements, "", "")
-			}
-		}
-	case "tax-refunds", "tax":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, statements, err = loadCLIData()
-			if err == nil {
-				data = analysis.AnalyzeDividendTaxRefunds(statements, "", "")
-			}
-		}
-	case "commissions":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, statements, err = loadCLIData()
-			if err == nil {
-				data = analysis.AnalyzeCommissions(statements, "", "")
-			}
-		}
-	case "snapshot":
-		err = requireNoArgs(command, commandArgs)
-		if err == nil {
-			cfg, err = LoadConfig()
-			if err == nil {
-				data, err = loadSnapshotManifest(cfg.DataDir)
-			}
-		}
-	default:
-		err = fmt.Errorf("unknown command %q", command)
-	}
-
-	accountID := accountIDFrom(cfg, statements)
-	asOf := latestStatementDate(statements)
+	accountID := accountIDFrom(state.cfg, state.statements)
+	asOf := latestStatementDate(state.statements)
 	if err != nil {
 		return ctx.writeError(command, accountID, asOf, errorCode(err), err.Error())
 	}
-	return ctx.writeOK(command, accountID, asOf, data, warnings)
+	return ctx.writeOK(command, accountID, asOf, state.data, state.warnings)
+}
+
+// commandState 记录一次命令执行中加载的配置、报表与输出，
+// 命令失败时也保留已加载的部分，用于填充响应中的账户与日期。
+type commandState struct {
+	cfg        *Config
+	statements []flex.FlexStatement
+	data       any
+	warnings   []string
+}
+
+func (s *commandState) dispatch(command string, args []string) error {
+	switch command {
+	case "help", "-h", "--help":
+		return withNoArgs(command, args, func() error {
+			s.data = cliHelp()
+			return nil
+		})
+	case "sync":
+		return withNoArgs(command, args, s.runSync)
+	case "summary":
+		return withNoArgs(command, args, func() error {
+			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+				return analysis.AnalyzeSummary(statements, "", ""), nil
+			})
+		})
+	case "pnl":
+		return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return runPnLCommand(args, statements)
+		})
+	case "positions":
+		return withNoArgs(command, args, func() error {
+			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+				return analysis.AnalyzeSummary(statements, "", "").Positions, nil
+			})
+		})
+	case "trades":
+		return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+			return runTradesCommand(args, statements)
+		})
+	case "dividends":
+		return withNoArgs(command, args, func() error {
+			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+				return analysis.AnalyzeDividends(statements, "", ""), nil
+			})
+		})
+	case "tax-refunds", "tax":
+		return withNoArgs(command, args, func() error {
+			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+				return analysis.AnalyzeDividendTaxRefunds(statements, "", ""), nil
+			})
+		})
+	case "commissions":
+		return withNoArgs(command, args, func() error {
+			return s.analyze(func(statements []flex.FlexStatement) (any, error) {
+				return analysis.AnalyzeCommissions(statements, "", ""), nil
+			})
+		})
+	case "snapshot":
+		return withNoArgs(command, args, s.runSnapshot)
+	default:
+		return fmt.Errorf("unknown command %q", command)
+	}
+}
+
+// withNoArgs 在命令不带参数时执行 run。
+func withNoArgs(command string, args []string, run func() error) error {
+	if err := requireNoArgs(command, args); err != nil {
+		return err
+	}
+	return run()
+}
+
+// analyze 加载配置与最新报表，再用 fn 生成命令输出。
+func (s *commandState) analyze(fn func(statements []flex.FlexStatement) (any, error)) error {
+	var err error
+	s.cfg, s.statements, err = loadCLIData()
+	if err != nil {
+		return err
+	}
+	s.data, err = fn(s.statements)
+	return err
+}
+
+func (s *commandState) runSync() error {
+	var err error
+	s.cfg, err = LoadConfig()
+	if err != nil {
+		return err
+	}
+	s.data, s.warnings, err = runSyncCommand(s.cfg)
+	return err
+}
+
+func (s *commandState) runSnapshot() error {
+	var err error
+	s.cfg, err = LoadConfig()
+	if err != nil {
+		return err
+	}
+	s.data, err = loadSnapshotManifest(s.cfg.DataDir)
+	return err
 }
 
 func extractGlobalFlags(args []string) ([]string, bool) {
@@ -346,6 +366,7 @@ func (c cliContext) writeOK(command, accountID, asOf string, data any, warnings 
 		AsOf:      asOf,
 		Data:      data,
 		Warnings:  warnings,
+		Error:     nil,
 	})
 	return 0
 }
@@ -356,6 +377,8 @@ func (c cliContext) writeError(command, accountID, asOf, code, message string) i
 		Command:   command,
 		AccountID: accountID,
 		AsOf:      asOf,
+		Data:      nil,
+		Warnings:  nil,
 		Error:     &cliError{Code: code, Message: message},
 	})
 	return 1
